@@ -10,6 +10,7 @@ public sealed class Doctor
     private const string TerraformFix = "Install Terraform and ensure it is on PATH: https://developer.hashicorp.com/terraform/install";
     private const string CheckovFix = "Install Checkov with 'pip install checkov' and add the Python Scripts directory to PATH.";
     private const string InfracostFix = "Install Infracost from https://www.infracost.io/docs/ and run infracost auth login. Required only when generate uses --budget.";
+    private const string TrivyFix = "Install Trivy from https://trivy.dev and ensure it is on PATH. Required only for the benchmark's Trivy score.";
     private const string ApiKeyFix = "Set the OPENROUTER_API_KEY environment variable, or pass --endpoint to use a local model.";
     private const string EndpointFix = "Start the local model server, or correct --endpoint. OpenRouter is used when --endpoint is omitted.";
 
@@ -34,6 +35,7 @@ public sealed class Doctor
             await CheckToolAsync("terraform", ["version"], required: true, TerraformFix, cancellationToken).ConfigureAwait(false),
             await CheckToolAsync("checkov", ["--version"], required: true, CheckovFix, cancellationToken).ConfigureAwait(false),
             await CheckToolAsync("infracost", ["--version"], required: false, InfracostFix, cancellationToken).ConfigureAwait(false),
+            await CheckToolAsync("trivy", ["--version"], required: false, TrivyFix, cancellationToken).ConfigureAwait(false),
             await CheckModelAsync(request, cancellationToken).ConfigureAwait(false),
         };
         return new DoctorReport(checks);

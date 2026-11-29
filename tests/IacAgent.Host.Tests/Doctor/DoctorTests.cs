@@ -33,6 +33,9 @@ public sealed class DoctorTests
         var infracost = Assert.Single(report.Checks, check => check.Name == "infracost");
         Assert.False(infracost.Passed);
         Assert.False(infracost.Required);
+        var trivy = Assert.Single(report.Checks, check => check.Name == "trivy");
+        Assert.False(trivy.Passed);
+        Assert.False(trivy.Required);
     }
 
     [Fact]
@@ -61,9 +64,9 @@ public sealed class DoctorTests
 
     private static ProcessResult RunTools(string fileName)
     {
-        if (fileName == "infracost")
+        if (fileName is "infracost" or "trivy")
         {
-            throw new InvalidOperationException("'infracost' was not found on PATH.");
+            throw new InvalidOperationException($"'{fileName}' was not found on PATH.");
         }
 
         return new ProcessResult(0, fileName + " 1.0", string.Empty);

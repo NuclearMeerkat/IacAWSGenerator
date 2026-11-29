@@ -17,4 +17,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="IacAgent.Host.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Benchmark\checkov_severity_mappings.json">
+      <LogicalName>IacAgent.Host.Benchmark.checkov_severity_mappings.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 </Project>

@@ -21,7 +21,8 @@ public static class BenchmarkCommand
         bool verbose,
         string toolVersion,
         Func<GenerateRequest, decimal?, CancellationToken, Task> run,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProcessRunner? scanners = null)
     {
         ArgumentNullException.ThrowIfNull(suiteJson);
         ArgumentNullException.ThrowIfNull(run);
@@ -33,7 +34,7 @@ public static class BenchmarkCommand
         foreach (var combination in Combinations(suite, root, endpoint, maxTotalTokens, verbose, toolVersion))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            rows.Add(await RunCombinationAsync(combination, run, cancellationToken).ConfigureAwait(false));
+            rows.Add(await RunCombinationAsync(combination, run, scanners is null ? null : new MisconfigScanner(scanners), cancellationToken).ConfigureAwait(false));
             await File.WriteAllTextAsync(csvPath, BenchmarkCsv.Format(rows), cancellationToken).ConfigureAwait(false);
         }
 
@@ -104,6 +105,7 @@ public static class BenchmarkCommand
     private static async Task<IReadOnlyList<string>> RunCombinationAsync(
         Combination combination,
         Func<GenerateRequest, decimal?, CancellationToken, Task> run,
+        IArchitectureScanner? architecture,
         CancellationToken cancellationToken)
     {
         var runJson = Path.Combine(combination.Directory, "run.json");
@@ -137,7 +139,23 @@ public static class BenchmarkCommand
             }
         }
 
-        return File.Exists(runJson) ? ReadRow(combination, runJson) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
+        var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
+        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+    }
+
+    private static async Task<(SeverityCounts? Checkov, SeverityCounts? Trivy)> ScanAsync(
+        IArchitectureScanner? architecture,
+        string directory,
+        CancellationToken cancellationToken)
+    {
+        if (architecture is null || !Directory.Exists(directory))
+        {
+            return (null, null);
+        }
+
+        var checkov = await architecture.CheckovAsync(directory, cancellationToken).ConfigureAwait(false);
+        var trivy = await architecture.TrivyAsync(directory, cancellationToken).ConfigureAwait(false);
+        return (checkov, trivy);
     }
 
     private static async Task MarkTimedOutAsync(Combination combination, CancellationToken cancellationToken)
@@ -192,14 +210,14 @@ public static class BenchmarkCommand
         };
     }
 
-    private static IReadOnlyList<string> ReadRow(Combination combination, string runJson)
+    private static IReadOnlyList<string> ReadRow(Combination combination, string runJson, (SeverityCounts? Checkov, SeverityCounts? Trivy) scores)
     {
         try
         {
             var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
             if (document is null)
             {
-                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
+                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
@@ -216,11 +234,13 @@ public static class BenchmarkCommand
                 last?.AdvisoryIssues ?? 0,
                 intentMet,
                 missingGroups,
-                Score(combination, last?.Gates, document.Resources.Types));
+                Score(combination, last?.Gates, document.Resources.Types),
+                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Checkov)),
+                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Trivy)));
         }
         catch (JsonException)
         {
-            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
+            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
         }
     }
 
@@ -306,7 +326,9 @@ public static class BenchmarkCommand
             int advisory,
             string intentMet,
             string missingGroups,
-            string sFunc)
+            string sFunc,
+            string sArch,
+            string sTrivy)
         {
             var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
             return
@@ -332,6 +354,8 @@ public static class BenchmarkCommand
                 intentMet,
                 missingGroups,
                 sFunc,
+                sArch,
+                sTrivy,
             ];
         }
 

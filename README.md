@@ -9,6 +9,7 @@ Command-line tool that generates AWS Terraform from a prompt. Agents propose the
 - .NET SDK 10
 - Terraform and Checkov on `PATH`. `generate` and `doctor` need both.
 - Infracost on `PATH` when you pass `--budget`. `doctor` reports it either way.
+- Trivy on `PATH` when you want the benchmark's second architecture score. `doctor` reports it and does not fail when it is missing.
 - `OPENROUTER_API_KEY` when you stay on OpenRouter. A local model needs `--endpoint` instead.
 
 A pip install of Checkov on Windows puts `checkov.cmd` in the Python `Scripts` directory. That directory has to be on `PATH`.
@@ -68,7 +69,7 @@ dotnet run --project src/IacAgent.Cli -- bench --suite benchmarks/hello-suite.js
 
 `bench` runs every combination in the suite, one at a time, and writes `results.csv`. It exits `0` when the suite finishes, including when individual runs fail. `--resume <folder>` continues a suite and skips a combination that already has `run.json`. An invalid suite file exits `20`.
 
-A task may set `expect`: a list of groups of resource types. The final run meets it when every group contains at least one type that appears in `run.json` `resources.types`. `results.csv` then has `intentMet` (`true`, `false`, or empty when `expect` is omitted) and `missingGroups` (the failing groups, joined with `|`). This column does not change the gate outcome. The sheet starts with `prompt` and ends with `sFunc`: 1 when the validate gate passed and 0 otherwise, multiplied by the fraction of `expect` groups found. That cell is empty when the task has no `expect` list.
+A task may set `expect`: a list of groups of resource types. The final run meets it when every group contains at least one type that appears in `run.json` `resources.types`. `results.csv` then has `intentMet` (`true`, `false`, or empty when `expect` is omitted) and `missingGroups` (the failing groups, joined with `|`). This column does not change the gate outcome. The sheet starts with `prompt` and then `sFunc`, `sArch`, and `sTrivy`. `sFunc` is 1 when the validate gate passed and 0 otherwise, multiplied by the fraction of `expect` groups found. That cell is empty when the task has no `expect` list. `sArch` and `sTrivy` use the same penalty on the failed checks from Checkov and from Trivy: 0.25 for each critical or high finding and 0.02 for each lighter finding, subtracted from 1, floored at 0, then multiplied by the same validate factor. A missing scanner leaves its cell empty. Neither score changes the gate outcome.
 
 `maxRetries`, for example `[0, 3]`, is another combination. It is a folder after the security level and a `maxRetries` column. Each value is the repair limit for that run. When the list is omitted, the column is empty and the profile's own limit is used. `0` records the first attempt, before any repair. `runTimeoutMinutes` defaults to `15`. A run that exceeds it is `Cancelled` with the error `timed out after N minutes`, `run.json` is still written, and the suite continues.
 

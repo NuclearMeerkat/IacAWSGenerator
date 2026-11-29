@@ -201,9 +201,11 @@ public sealed class BenchmarkCommandTests
         var fields = await IntentRow("intent-met", content, withExpect: true);
 
         Assert.Equal("hello", fields[0]);
-        Assert.Equal("true", fields[^3]);
+        Assert.Equal("true", fields[^5]);
+        Assert.Equal(string.Empty, fields[^4]);
+        Assert.Equal("0", fields[^3]);
         Assert.Equal(string.Empty, fields[^2]);
-        Assert.Equal("0", fields[^1]);
+        Assert.Equal(string.Empty, fields[^1]);
     }
 
     [Fact]
@@ -214,9 +216,9 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-miss", content, withExpect: true);
 
-        Assert.Equal("false", fields[^3]);
-        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^2]);
-        Assert.Equal("0", fields[^1]);
+        Assert.Equal("false", fields[^5]);
+        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^4]);
+        Assert.Equal("0", fields[^3]);
     }
 
     [Fact]
@@ -224,9 +226,9 @@ public sealed class BenchmarkCommandTests
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
 
+        Assert.Equal(string.Empty, fields[^5]);
+        Assert.Equal(string.Empty, fields[^4]);
         Assert.Equal(string.Empty, fields[^3]);
-        Assert.Equal(string.Empty, fields[^2]);
-        Assert.Equal(string.Empty, fields[^1]);
     }
 
     [Fact]
@@ -260,7 +262,46 @@ public sealed class BenchmarkCommandTests
             var fields = CsvFields(ReadCsv(root)[1]);
 
             Assert.Equal("say hello, please", fields[0]);
-            Assert.Equal("0.5", fields[^1]);
+            Assert.Equal("0.5", fields[^3]);
+            Assert.Equal(string.Empty, fields[^2]);
+            Assert.Equal(string.Empty, fields[^1]);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_Scanners_WritesBothArchitectureScores()
+    {
+        const string suite = """
+            {
+              "name": "arch",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello" }]
+            }
+            """;
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent("resource \"aws_s3_bucket\" \"logs\" {}\n"), new NamedPassingGate("validate")).RunAsync(request, token),
+                CancellationToken.None,
+                new ScriptedScanner());
+            var fields = CsvFields(ReadCsv(root)[1]);
+
+            Assert.Equal("0.75", fields[^2]);
+            Assert.Equal("0.98", fields[^1]);
         }
         finally
         {
@@ -313,7 +354,7 @@ public sealed class BenchmarkCommandTests
                 CancellationToken.None);
             var lines = ReadCsv(root);
             Assert.StartsWith("prompt,", lines[0], StringComparison.Ordinal);
-            Assert.EndsWith("intentMet,missingGroups,sFunc", lines[0], StringComparison.Ordinal);
+            Assert.EndsWith("sFunc,sArch,sTrivy", lines[0], StringComparison.Ordinal);
             return CsvFields(lines[1]);
         }
         finally
@@ -449,6 +490,17 @@ public sealed class BenchmarkCommandTests
             }
 
             return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", "ok\n")]));
+        }
+    }
+
+    private sealed class ScriptedScanner : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
+        {
+            var json = fileName == "checkov"
+                ? """{"results":{"failed_checks":[{"check_id":"CKV_AWS_62"}]}}"""
+                : """{"Results":[{"Misconfigurations":[{"Severity":"LOW","Status":"FAIL"},{"Severity":"HIGH","Status":"PASS"}]}]}""";
+            return Task.FromResult(new ProcessResult(1, json, string.Empty));
         }
     }
 

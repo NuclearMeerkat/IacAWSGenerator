@@ -171,6 +171,7 @@ public static class Application
             return ExitCodes.ConfigError;
         }
 
+        using var services = new ServiceCollection().AddTerraform(new ConfigurationBuilder().Build()).BuildServiceProvider();
         try
         {
             var root = await BenchmarkCommand.RunAsync(
@@ -181,7 +182,8 @@ public static class Application
                 settings.Verbose,
                 CliVersion(),
                 RunBenchCaseAsync,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                services.GetRequiredService<IProcessRunner>()).ConfigureAwait(false);
             Console.WriteLine(root);
             return ExitCodes.Success;
         }
