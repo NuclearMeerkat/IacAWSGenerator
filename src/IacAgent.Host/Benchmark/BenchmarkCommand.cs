@@ -137,7 +137,7 @@ public static class BenchmarkCommand
             }
         }
 
-        return File.Exists(runJson) ? ReadRow(combination, runJson) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty);
+        return File.Exists(runJson) ? ReadRow(combination, runJson) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
     }
 
     private static async Task MarkTimedOutAsync(Combination combination, CancellationToken cancellationToken)
@@ -199,7 +199,7 @@ public static class BenchmarkCommand
             var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
             if (document is null)
             {
-                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty);
+                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
@@ -215,12 +215,19 @@ public static class BenchmarkCommand
                 last?.BlockingIssues ?? 0,
                 last?.AdvisoryIssues ?? 0,
                 intentMet,
-                missingGroups);
+                missingGroups,
+                Score(combination, last?.Gates, document.Resources.Types));
         }
         catch (JsonException)
         {
-            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty);
+            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, Score(combination, null, null));
         }
+    }
+
+    private static string Score(Combination combination, IReadOnlyList<RunGateDocument>? gates, IReadOnlyDictionary<string, int>? types)
+    {
+        var intent = FunctionalScore.SIntent(combination.Task.Expect, types);
+        return FunctionalScore.Format(FunctionalScore.SFunc(FunctionalScore.VGate(gates), intent));
     }
 
     private static (string Met, string Missing) IntentColumns(
@@ -235,7 +242,7 @@ public static class BenchmarkCommand
         var missing = new List<string>();
         foreach (var group in expect)
         {
-            if (!group.Any(type => types.TryGetValue(type, out var count) && count > 0))
+            if (!FunctionalScore.GroupMet(group, types))
             {
                 missing.Add(string.Join(',', group));
             }
@@ -298,11 +305,13 @@ public static class BenchmarkCommand
             int blocking,
             int advisory,
             string intentMet,
-            string missingGroups)
+            string missingGroups,
+            string sFunc)
         {
             var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
             return
             [
+                Task.Prompt,
                 Task.Id,
                 Profile,
                 Model.Strong,
@@ -322,6 +331,7 @@ public static class BenchmarkCommand
                 advisory.ToString(CultureInfo.InvariantCulture),
                 intentMet,
                 missingGroups,
+                sFunc,
             ];
         }
 

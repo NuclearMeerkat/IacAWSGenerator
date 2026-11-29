@@ -43,9 +43,10 @@ public sealed class BenchmarkCommandTests
             Assert.Equal(2, requests.Count);
             Assert.True(requests.TrueForAll(request => request.AutoApprove));
             Assert.Contains("org-model--org-cheap", requests[0].OutputDirectory, StringComparison.Ordinal);
-            Assert.Equal("Succeeded", Field(lines[1], 8));
-            Assert.Equal("Succeeded", Field(lines[2], 8));
-            Assert.Equal(string.Empty, Field(lines[1], 6));
+            Assert.Equal("hello", Field(lines[1], 0));
+            Assert.Equal("Succeeded", Field(lines[1], 9));
+            Assert.Equal("Succeeded", Field(lines[2], 9));
+            Assert.Equal(string.Empty, Field(lines[1], 7));
         }
         finally
         {
@@ -84,8 +85,8 @@ public sealed class BenchmarkCommandTests
             var root = await BenchmarkCommand.RunAsync(Suite, null, null, null, false, "test", (request, _, token) => Pipeline(agent).RunAsync(request, token), CancellationToken.None);
             var lines = ReadCsv(root);
 
-            Assert.Equal("Error", Field(lines[1], 8));
-            Assert.Equal("Succeeded", Field(lines[2], 8));
+            Assert.Equal("Error", Field(lines[1], 9));
+            Assert.Equal("Succeeded", Field(lines[2], 9));
         }
         finally
         {
@@ -130,8 +131,8 @@ public sealed class BenchmarkCommandTests
             Assert.Equal([0, 3], requests.Select(request => request.MaxRepairIterations).ToArray());
             Assert.EndsWith(Path.Combine("baseline", "0", "1"), requests[0].OutputDirectory, StringComparison.Ordinal);
             Assert.EndsWith(Path.Combine("baseline", "3", "1"), requests[1].OutputDirectory, StringComparison.Ordinal);
-            Assert.Equal("0", Field(lines[1], 6));
-            Assert.Equal("3", Field(lines[2], 6));
+            Assert.Equal("0", Field(lines[1], 7));
+            Assert.Equal("3", Field(lines[2], 7));
         }
         finally
         {
@@ -180,8 +181,8 @@ public sealed class BenchmarkCommandTests
 
             Assert.Equal(2, calls);
             Assert.Equal(3, lines.Length);
-            Assert.Equal("Cancelled", Field(lines[1], 8));
-            Assert.Equal("Cancelled", Field(lines[2], 8));
+            Assert.Equal("Cancelled", Field(lines[1], 9));
+            Assert.Equal("Cancelled", Field(lines[2], 9));
             Assert.Contains(runJson, json => json.Contains("\"outcome\": \"Cancelled\"", StringComparison.Ordinal) && json.Contains("timed out after 0 minutes", StringComparison.Ordinal));
         }
         finally
@@ -199,8 +200,10 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-met", content, withExpect: true);
 
-        Assert.Equal("true", fields[^2]);
-        Assert.Equal(string.Empty, fields[^1]);
+        Assert.Equal("hello", fields[0]);
+        Assert.Equal("true", fields[^3]);
+        Assert.Equal(string.Empty, fields[^2]);
+        Assert.Equal("0", fields[^1]);
     }
 
     [Fact]
@@ -211,8 +214,9 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-miss", content, withExpect: true);
 
-        Assert.Equal("false", fields[^2]);
-        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^1]);
+        Assert.Equal("false", fields[^3]);
+        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^2]);
+        Assert.Equal("0", fields[^1]);
     }
 
     [Fact]
@@ -220,8 +224,48 @@ public sealed class BenchmarkCommandTests
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
 
+        Assert.Equal(string.Empty, fields[^3]);
         Assert.Equal(string.Empty, fields[^2]);
         Assert.Equal(string.Empty, fields[^1]);
+    }
+
+    [Fact]
+    public async Task RunAsync_ValidatePassedAndOneOfTwoGroups_WritesTheProduct()
+    {
+        const string suite = """
+            {
+              "name": "score",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "say hello, please", "expect": [["aws_lambda_function"], ["aws_s3_bucket"]] }]
+            }
+            """;
+        const string content = """
+            resource "aws_lambda_function" "hello" {}
+            """;
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent(content), new NamedPassingGate("validate")).RunAsync(request, token),
+                CancellationToken.None);
+            var fields = CsvFields(ReadCsv(root)[1]);
+
+            Assert.Equal("say hello, please", fields[0]);
+            Assert.Equal("0.5", fields[^1]);
+        }
+        finally
+        {
+            DeleteBench();
+        }
     }
 
     [Fact]
@@ -268,7 +312,8 @@ public sealed class BenchmarkCommandTests
                 (request, _, token) => Pipeline(new ContentAgent(content)).RunAsync(request, token),
                 CancellationToken.None);
             var lines = ReadCsv(root);
-            Assert.EndsWith("intentMet,missingGroups", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("prompt,", lines[0], StringComparison.Ordinal);
+            Assert.EndsWith("intentMet,missingGroups,sFunc", lines[0], StringComparison.Ordinal);
             return CsvFields(lines[1]);
         }
         finally
@@ -318,12 +363,12 @@ public sealed class BenchmarkCommandTests
         return fields.ToArray();
     }
 
-    private static PipelineRunner Pipeline(IAgent agent)
+    private static PipelineRunner Pipeline(IAgent agent, IGate? gate = null)
     {
         var services = new ServiceCollection().BuildServiceProvider();
         return new PipelineRunner(
             new ProfileCatalog([new ScriptedProfile(agent)]),
-            [new PassingGate()],
+            [gate ?? new PassingGate()],
             services,
             NullLogger<PipelineRunner>.Instance,
             new IdleRouter(),
@@ -404,6 +449,18 @@ public sealed class BenchmarkCommandTests
             }
 
             return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", "ok\n")]));
+        }
+    }
+
+    private sealed class NamedPassingGate(string name) : IGate
+    {
+        public string Name => name;
+
+        public int Order => 1;
+
+        public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new GateResult(Name, true, []));
         }
     }
 
