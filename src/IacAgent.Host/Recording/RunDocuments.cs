@@ -7,6 +7,8 @@ internal sealed class RunTokensDocument
     public int Input { get; init; }
 
     public int Output { get; init; }
+
+    public long DecodeMs { get; init; }
 }
 
 internal sealed class RunGateDocument

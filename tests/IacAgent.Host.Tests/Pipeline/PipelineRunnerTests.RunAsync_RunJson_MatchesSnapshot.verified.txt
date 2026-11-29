@@ -1,5 +1,5 @@
 ﻿{
-  schemaVersion: 2,
+  schemaVersion: 3,
   runId: {Scrubbed},
   startedAtUtc: {Scrubbed},
   durationMs: {Scrubbed},
@@ -19,7 +19,8 @@
   },
   tokens: {
     input: 0,
-    output: 0
+    output: 0,
+    decodeMs: 0
   },
   iterations: [
     {
@@ -35,7 +36,8 @@
       ],
       tokens: {
         input: 0,
-        output: 0
+        output: 0,
+        decodeMs: 0
       },
       blockingIssues: 0,
       advisoryIssues: 1

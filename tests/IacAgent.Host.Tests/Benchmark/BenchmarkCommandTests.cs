@@ -201,11 +201,11 @@ public sealed class BenchmarkCommandTests
         var fields = await IntentRow("intent-met", content, withExpect: true);
 
         Assert.Equal("hello", fields[0]);
-        Assert.Equal("true", fields[^5]);
+        Assert.Equal("true", fields[^8]);
+        Assert.Equal(string.Empty, fields[^7]);
+        Assert.Equal("0", fields[^6]);
+        Assert.Equal(string.Empty, fields[^5]);
         Assert.Equal(string.Empty, fields[^4]);
-        Assert.Equal("0", fields[^3]);
-        Assert.Equal(string.Empty, fields[^2]);
-        Assert.Equal(string.Empty, fields[^1]);
     }
 
     [Fact]
@@ -216,9 +216,9 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-miss", content, withExpect: true);
 
-        Assert.Equal("false", fields[^5]);
-        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^4]);
-        Assert.Equal("0", fields[^3]);
+        Assert.Equal("false", fields[^8]);
+        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^7]);
+        Assert.Equal("0", fields[^6]);
     }
 
     [Fact]
@@ -226,9 +226,9 @@ public sealed class BenchmarkCommandTests
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
 
-        Assert.Equal(string.Empty, fields[^5]);
-        Assert.Equal(string.Empty, fields[^4]);
-        Assert.Equal(string.Empty, fields[^3]);
+        Assert.Equal(string.Empty, fields[^8]);
+        Assert.Equal(string.Empty, fields[^7]);
+        Assert.Equal(string.Empty, fields[^6]);
     }
 
     [Fact]
@@ -262,9 +262,9 @@ public sealed class BenchmarkCommandTests
             var fields = CsvFields(ReadCsv(root)[1]);
 
             Assert.Equal("say hello, please", fields[0]);
-            Assert.Equal("0.5", fields[^3]);
-            Assert.Equal(string.Empty, fields[^2]);
-            Assert.Equal(string.Empty, fields[^1]);
+            Assert.Equal("0.5", fields[^6]);
+            Assert.Equal(string.Empty, fields[^5]);
+            Assert.Equal(string.Empty, fields[^4]);
         }
         finally
         {
@@ -300,8 +300,8 @@ public sealed class BenchmarkCommandTests
                 new ScriptedScanner());
             var fields = CsvFields(ReadCsv(root)[1]);
 
-            Assert.Equal("0.75", fields[^2]);
-            Assert.Equal("0.98", fields[^1]);
+            Assert.Equal("0.75", fields[^5]);
+            Assert.Equal("0.98", fields[^4]);
         }
         finally
         {
@@ -354,7 +354,7 @@ public sealed class BenchmarkCommandTests
                 CancellationToken.None);
             var lines = ReadCsv(root);
             Assert.StartsWith("prompt,", lines[0], StringComparison.Ordinal);
-            Assert.EndsWith("sFunc,sArch,sTrivy", lines[0], StringComparison.Ordinal);
+            Assert.EndsWith("tGenMs,tCliMs,sPerf", lines[0], StringComparison.Ordinal);
             return CsvFields(lines[1]);
         }
         finally

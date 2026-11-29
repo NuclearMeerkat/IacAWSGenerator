@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 using IacAgent.Core;
@@ -30,14 +31,28 @@ internal static class ChatText
             redacted = rule.Redact(redacted);
         }
 
-        var response = await call.Client.GetResponseAsync(
+        var updates = new List<ChatResponseUpdate>();
+        var clock = Stopwatch.StartNew();
+        long? firstToken = null;
+        await foreach (var update in call.Client.GetStreamingResponseAsync(
             [new ChatMessage(ChatRole.System, systemPrompt), new ChatMessage(ChatRole.User, redacted)],
             call.Options,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false))
+        {
+            if (firstToken is null && ChatTiming.IsToken(update))
+            {
+                firstToken = clock.ElapsedMilliseconds;
+            }
+
+            updates.Add(update);
+        }
+
+        var response = updates.ToChatResponse();
         var input = (int)(response.Usage?.InputTokenCount ?? 0);
         var output = (int)(response.Usage?.OutputTokenCount ?? 0);
         var cost = ReadCost(response.Usage) ?? call.Router.EstimateCostUsd(call.ModelId, input, output);
-        return (response.Text ?? string.Empty, new TokenCount(input, output, cost));
+        var decode = ChatTiming.DecodeMs(firstToken, clock.ElapsedMilliseconds);
+        return (response.Text ?? string.Empty, new TokenCount(input, output, cost, decode));
     }
 
     private static decimal? ReadCost(UsageDetails? usage)

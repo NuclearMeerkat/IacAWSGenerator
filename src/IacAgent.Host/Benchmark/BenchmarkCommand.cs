@@ -140,7 +140,7 @@ public static class BenchmarkCommand
         }
 
         var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
-        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
     }
 
     private static async Task<(SeverityCounts? Checkov, SeverityCounts? Trivy)> ScanAsync(
@@ -185,7 +185,7 @@ public static class BenchmarkCommand
         var cheap = string.IsNullOrWhiteSpace(combination.Model.Cheap) ? combination.Model.Strong : combination.Model.Cheap;
         return new RunDocument
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             RunId = Guid.NewGuid().ToString("D"),
             StartedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             Profile = combination.Profile,
@@ -217,7 +217,7 @@ public static class BenchmarkCommand
             var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
             if (document is null)
             {
-                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
@@ -236,11 +236,17 @@ public static class BenchmarkCommand
                 missingGroups,
                 Score(combination, last?.Gates, document.Resources.Types),
                 FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Checkov)),
-                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Trivy)));
+                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Trivy)),
+                PerformanceScore.GenMs(document.Iterations).ToString(CultureInfo.InvariantCulture),
+                PerformanceScore.CliMs(document.Iterations).ToString(CultureInfo.InvariantCulture),
+                FunctionalScore.Format(PerformanceScore.SPerf(
+                    PerformanceScore.GenMs(document.Iterations),
+                    PerformanceScore.CliMs(document.Iterations),
+                    document.Iterations.Count)));
         }
         catch (JsonException)
         {
-            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
         }
     }
 
@@ -328,7 +334,10 @@ public static class BenchmarkCommand
             string missingGroups,
             string sFunc,
             string sArch,
-            string sTrivy)
+            string sTrivy,
+            string tGenMs,
+            string tCliMs,
+            string sPerf)
         {
             var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
             return
@@ -356,6 +365,9 @@ public static class BenchmarkCommand
                 sFunc,
                 sArch,
                 sTrivy,
+                tGenMs,
+                tCliMs,
+                sPerf,
             ];
         }
 

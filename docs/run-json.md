@@ -4,7 +4,7 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "runId": "guid",
   "startedAtUtc": "2026-10-26T13:00:00.000Z",
   "durationMs": 0,
@@ -14,9 +14,9 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
   "models": { "strong": "id", "cheap": "id", "provider": "openrouter", "temperature": "0.2" },
   "toolVersion": "1.0.0+commit",
   "tools": { "terraform": "Terraform v1.16.6", "checkov": "3.3.30" },
-  "tokens": { "input": 0, "output": 0 },
+  "tokens": { "input": 0, "output": 0, "decodeMs": 0 },
   "iterations": [
-    { "index": 1, "gates": [ { "name": "validate", "passed": true, "issueCount": 1, "blockingCount": 0, "durationMs": 12 } ], "blockingIssues": 0, "advisoryIssues": 1, "tokens": { "input": 0, "output": 0 } }
+    { "index": 1, "gates": [ { "name": "validate", "passed": true, "issueCount": 1, "blockingCount": 0, "durationMs": 12 } ], "blockingIssues": 0, "advisoryIssues": 1, "tokens": { "input": 0, "output": 0, "decodeMs": 0 } }
   ],
   "files": [ "main.tf" ],
   "resources": { "count": 1, "types": { "aws_s3_bucket": 1 } },
@@ -28,7 +28,7 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
 
 | Field | Meaning |
 |---|---|
-| schemaVersion | Always `2` for this document. |
+| schemaVersion | Always `3` for this document. |
 | runId | A new GUID for the run. |
 | startedAtUtc | UTC start time in ISO-8601. |
 | durationMs | Elapsed time until `run.json` is written. |
@@ -41,7 +41,7 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
 | models.temperature | The temperature sent to the model, or `none` when no temperature is sent. |
 | toolVersion | The CLI informational version, including the git commit when the SDK supplies it. |
 | tools | Terraform and Checkov versions read once per run. Empty when the tool is missing. |
-| tokens | Sum of iteration tokens. Phase 1 writes zeros because it does not call a model. |
+| tokens | Sum of iteration tokens. `decodeMs` is the time from the first reasoning or content chunk of each model call to the end of that stream, summed. The wait before the first chunk is not included. |
 | iterations | One entry per agent-and-gate pass. `issueCount` is every finding. `blockingCount` is the findings that can fail the gate. `blockingIssues` and `advisoryIssues` are the totals for that pass. |
 | files | Relative paths written by this run. The next run into the same output directory deletes only these paths. |
 | resources | Top-level `resource` and `module` blocks in the final `.tf` files. Commented-out blocks and `data` blocks are not counted. A `module` block counts as the type `module`. |

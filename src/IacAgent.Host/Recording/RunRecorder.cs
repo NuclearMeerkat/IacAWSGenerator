@@ -28,6 +28,7 @@ public sealed class RunRecorder : IRunRecorder
     private TerraformResourceInventory.Result _resources = new(0, new Dictionary<string, int>());
     private int _inputTokens;
     private int _outputTokens;
+    private long _decodeMs;
     private decimal? _costUsd;
     private string _terraform = string.Empty;
     private string _checkov = string.Empty;
@@ -61,6 +62,7 @@ public sealed class RunRecorder : IRunRecorder
         ArgumentNullException.ThrowIfNull(record);
         _inputTokens += record.Tokens.Input;
         _outputTokens += record.Tokens.Output;
+        _decodeMs += record.Tokens.DecodeMs;
         _iterations.Add(new RunIterationDocument
         {
             Index = record.Index,
@@ -76,6 +78,7 @@ public sealed class RunRecorder : IRunRecorder
             {
                 Input = record.Tokens.Input,
                 Output = record.Tokens.Output,
+                DecodeMs = record.Tokens.DecodeMs,
             },
             BlockingIssues = record.Gates.Sum(gate => gate.BlockingCount),
             AdvisoryIssues = record.Gates.Sum(gate => gate.IssueCount - gate.BlockingCount),
@@ -87,13 +90,14 @@ public sealed class RunRecorder : IRunRecorder
     /// <summary>Adds tokens from a call that happened after the iteration was recorded.</summary>
     public void Include(TokenCount tokens)
     {
-        if (tokens.Input == 0 && tokens.Output == 0 && tokens.CostUsd is null)
+        if (tokens.Input == 0 && tokens.Output == 0 && tokens.CostUsd is null && tokens.DecodeMs == 0)
         {
             return;
         }
 
         _inputTokens += tokens.Input;
         _outputTokens += tokens.Output;
+        _decodeMs += tokens.DecodeMs;
         _costUsd = SumCost(_costUsd, tokens.CostUsd);
         if (_iterations.Count == 0)
         {
@@ -109,6 +113,7 @@ public sealed class RunRecorder : IRunRecorder
             {
                 Input = last.Tokens.Input + tokens.Input,
                 Output = last.Tokens.Output + tokens.Output,
+                DecodeMs = last.Tokens.DecodeMs + tokens.DecodeMs,
             },
             BlockingIssues = last.BlockingIssues,
             AdvisoryIssues = last.AdvisoryIssues,
@@ -159,7 +164,7 @@ public sealed class RunRecorder : IRunRecorder
     {
         return new RunDocument
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             RunId = _runId,
             StartedAtUtc = _startedAtUtc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             DurationMs = _stopwatch.ElapsedMilliseconds,
@@ -179,6 +184,7 @@ public sealed class RunRecorder : IRunRecorder
             {
                 Input = _inputTokens,
                 Output = _outputTokens,
+                DecodeMs = _decodeMs,
             },
             Iterations = _iterations,
             Files = _files,

@@ -18,4 +18,8 @@
     <EmbeddedResource Include="Prompts\*.md" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="IacAgent.Plugins.Agents.Tests" />
+  </ItemGroup>
+
 </Project>

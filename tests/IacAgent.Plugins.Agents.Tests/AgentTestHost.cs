@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using IacAgent.Core;
 using IacAgent.Plugins.Agents;
 
@@ -113,28 +115,44 @@ internal sealed class ScriptedChatClient(params string[] responses) : IChatClien
 
     public long? ReportedCost { get; set; }
 
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        Record(messages, options);
+        var text = _responses.Dequeue();
+        yield return new ChatResponseUpdate(ChatRole.Assistant, text);
+        yield return new ChatResponseUpdate(ChatRole.Assistant, [new UsageContent(Usage())]);
+        await Task.CompletedTask;
+    }
+
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        Record(messages, options);
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, _responses.Dequeue()))
+        {
+            Usage = Usage(),
+        });
+    }
+
+    private void Record(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         Calls++;
         LastUser = messages.Last().Text;
         Users.Add(LastUser);
         LastOptions = options;
-        var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, _responses.Dequeue()))
-        {
-            Usage = new UsageDetails
-            {
-                InputTokenCount = 2,
-                OutputTokenCount = 3,
-                AdditionalCounts = ReportedCost is { } cost
-                    ? new AdditionalPropertiesDictionary<long>(new Dictionary<string, long> { ["cost"] = cost })
-                    : null,
-            },
-        };
-        return Task.FromResult(response);
     }
 
-    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    private UsageDetails Usage()
     {
-        throw new NotSupportedException();
+        return new UsageDetails
+        {
+            InputTokenCount = 2,
+            OutputTokenCount = 3,
+            AdditionalCounts = ReportedCost is { } cost
+                ? new AdditionalPropertiesDictionary<long>(new Dictionary<string, long> { ["cost"] = cost })
+                : null,
+        };
     }
 }
