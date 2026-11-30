@@ -140,7 +140,7 @@ public static class BenchmarkCommand
         }
 
         var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
-        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
+        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
     }
 
     private static async Task<(SeverityCounts? Checkov, SeverityCounts? Trivy)> ScanAsync(
@@ -217,11 +217,19 @@ public static class BenchmarkCommand
             var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
             if (document is null)
             {
-                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
+                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
             var (intentMet, missingGroups) = IntentColumns(combination.Task.Expect, document.Resources.Types);
+            var vGate = FunctionalScore.VGate(last?.Gates);
+            var sFunc = FunctionalScore.SFunc(vGate, FunctionalScore.SIntent(combination.Task.Expect, document.Resources.Types));
+            var sArch = ArchitectureScore.SArch(vGate, scores.Checkov);
+            var sTrivy = ArchitectureScore.SArch(vGate, scores.Trivy);
+            var genMs = PerformanceScore.GenMs(document.Iterations);
+            var cliMs = PerformanceScore.CliMs(document.Iterations);
+            var sPerf = PerformanceScore.SPerf(genMs, cliMs, document.Iterations.Count);
+            var quality = QualityScore.SQuality(vGate, sFunc, sArch, sPerf);
             return combination.Row(
                 document.Outcome,
                 document.Iterations.Count,
@@ -234,26 +242,19 @@ public static class BenchmarkCommand
                 last?.AdvisoryIssues ?? 0,
                 intentMet,
                 missingGroups,
-                Score(combination, last?.Gates, document.Resources.Types),
-                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Checkov)),
-                FunctionalScore.Format(ArchitectureScore.SArch(FunctionalScore.VGate(last?.Gates), scores.Trivy)),
-                PerformanceScore.GenMs(document.Iterations).ToString(CultureInfo.InvariantCulture),
-                PerformanceScore.CliMs(document.Iterations).ToString(CultureInfo.InvariantCulture),
-                FunctionalScore.Format(PerformanceScore.SPerf(
-                    PerformanceScore.GenMs(document.Iterations),
-                    PerformanceScore.CliMs(document.Iterations),
-                    document.Iterations.Count)));
+                FunctionalScore.Format(sFunc),
+                FunctionalScore.Format(sArch),
+                FunctionalScore.Format(sTrivy),
+                genMs.ToString(CultureInfo.InvariantCulture),
+                cliMs.ToString(CultureInfo.InvariantCulture),
+                FunctionalScore.Format(sPerf),
+                FunctionalScore.Format(quality),
+                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd, genMs, cliMs)));
         }
         catch (JsonException)
         {
-            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty);
+            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
         }
-    }
-
-    private static string Score(Combination combination, IReadOnlyList<RunGateDocument>? gates, IReadOnlyDictionary<string, int>? types)
-    {
-        var intent = FunctionalScore.SIntent(combination.Task.Expect, types);
-        return FunctionalScore.Format(FunctionalScore.SFunc(FunctionalScore.VGate(gates), intent));
     }
 
     private static (string Met, string Missing) IntentColumns(
@@ -337,7 +338,9 @@ public static class BenchmarkCommand
             string sTrivy,
             string tGenMs,
             string tCliMs,
-            string sPerf)
+            string sPerf,
+            string sQuality,
+            string efficiency)
         {
             var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
             return
@@ -368,6 +371,8 @@ public static class BenchmarkCommand
                 tGenMs,
                 tCliMs,
                 sPerf,
+                sQuality,
+                efficiency,
             ];
         }
 
