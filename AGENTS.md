@@ -387,7 +387,7 @@ Working:
 Still open:
 
 - Native AOT is blocked by a missing C++ linker. See `docs/aot-notes.md`.
-- The price table uses the OpenRouter headline for DeepSeek V4.1 Flash ($0.0507 input and $0.2028 output per million tokens on 15 Nov 2026) and does not price cached input separately.
+- The suites run `openai/gpt-4.1-mini` ($0.40 input and $1.60 output per million tokens, OpenRouter headline on 1 Dec 2026). The DeepSeek V4.1 Flash row remains ($0.0507 and $0.2028 on 15 Nov 2026). Cached input is not priced separately.
 - A live `bench` run is required before the thesis uses the numbers. Every task has a budget, so Infracost must be logged in.
 
 ---

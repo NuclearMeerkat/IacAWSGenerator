@@ -3,73 +3,88 @@ using System.Text.Json;
 
 namespace IacAgent.Host.Benchmark;
 
-/// <summary>Maps a Checkov id to a heavy or light penalty. The file is Prisma's published table; the overrides correct grades that contradict the finding.</summary>
+/// <summary>Maps a Checkov id to a grade. The file is Prisma's published table; the overrides correct grades that contradict the finding.</summary>
 internal static class CheckovSeverityCatalog
 {
-    /// <summary>Grades the published table gets wrong for this project. True is the heavy bucket.</summary>
-    private static readonly Dictionary<string, bool> Overrides = new(StringComparer.Ordinal)
+    /// <summary>Grades the published table gets wrong for this project.</summary>
+    private static readonly Dictionary<string, FindingSeverity> Overrides = new(StringComparer.Ordinal)
     {
-        ["CKV_AWS_24"] = true,
-        ["CKV_AWS_25"] = true,
-        ["CKV_AWS_69"] = true,
-        ["CKV_AWS_107"] = true,
-        ["CKV_AWS_108"] = true,
-        ["CKV_AWS_17"] = true,
-        ["CKV_AWS_277"] = true,
-        ["CKV_AWS_28"] = false,
-        ["CKV_AWS_272"] = false,
-        ["CKV_AWS_88"] = false,
-        ["CKV_AWS_163"] = false,
+        ["CKV_AWS_24"] = FindingSeverity.High,
+        ["CKV_AWS_25"] = FindingSeverity.High,
+        ["CKV_AWS_69"] = FindingSeverity.High,
+        ["CKV_AWS_107"] = FindingSeverity.High,
+        ["CKV_AWS_108"] = FindingSeverity.High,
+        ["CKV_AWS_17"] = FindingSeverity.High,
+        ["CKV_AWS_277"] = FindingSeverity.High,
+        ["CKV_AWS_28"] = FindingSeverity.Medium,
+        ["CKV_AWS_272"] = FindingSeverity.Medium,
+        ["CKV_AWS_88"] = FindingSeverity.Medium,
+        ["CKV_AWS_163"] = FindingSeverity.Medium,
     };
 
-    private static readonly Dictionary<string, bool> HighById = Load();
+    private static readonly Dictionary<string, FindingSeverity> GradeById = Load();
 
-    /// <summary>Critical and high count as heavy. Medium, low, info, and an id missing from the table count as light.</summary>
-    public static bool IsHigh(string checkId)
+    /// <summary>The grade used for the penalty. An id missing from the table is <see cref="FindingSeverity.Low"/>.</summary>
+    public static FindingSeverity Grade(string checkId)
     {
-        return HighById.TryGetValue(checkId, out var high) && high;
+        return GradeById.TryGetValue(checkId, out var grade) ? grade : FindingSeverity.Low;
     }
 
     public static SeverityCounts Count(IEnumerable<string> checkIds)
     {
+        var critical = 0;
         var high = 0;
+        var medium = 0;
         var low = 0;
         foreach (var checkId in checkIds)
         {
-            if (IsHigh(checkId))
+            switch (Grade(checkId))
             {
-                high++;
-            }
-            else
-            {
-                low++;
+                case FindingSeverity.Critical:
+                    critical++;
+                    break;
+                case FindingSeverity.High:
+                    high++;
+                    break;
+                case FindingSeverity.Medium:
+                    medium++;
+                    break;
+                default:
+                    low++;
+                    break;
             }
         }
 
-        return new SeverityCounts(high, low);
+        return new SeverityCounts(critical, high, medium, low);
     }
 
-    private static Dictionary<string, bool> Load()
+    private static Dictionary<string, FindingSeverity> Load()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IacAgent.Host.Benchmark.checkov_severity_mappings.json")
             ?? throw new InvalidOperationException("The Checkov severity map is missing from the assembly.");
         using var document = JsonDocument.Parse(stream);
-        var map = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var map = new Dictionary<string, FindingSeverity>(StringComparer.Ordinal);
         foreach (var entry in document.RootElement.GetProperty("mappings").EnumerateObject())
         {
-            map[entry.Name] = IsPublishedHigh(entry.Value.GetString());
+            map[entry.Name] = Parse(entry.Value.GetString());
         }
 
-        foreach (var (id, high) in Overrides)
+        foreach (var (id, grade) in Overrides)
         {
-            map[id] = high;
+            map[id] = grade;
         }
 
         return map;
     }
 
-    private static bool IsPublishedHigh(string? severity)
+    private static FindingSeverity Parse(string? severity)
     {
-        return severity is "CRITICAL" or "HIGH";
+        return severity switch
+        {
+            "CRITICAL" => FindingSeverity.Critical,
+            "HIGH" => FindingSeverity.High,
+            "MEDIUM" => FindingSeverity.Medium,
+            _ => FindingSeverity.Low,
+        };
     }
 }

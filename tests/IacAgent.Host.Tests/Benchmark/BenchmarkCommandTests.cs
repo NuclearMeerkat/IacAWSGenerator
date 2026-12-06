@@ -434,6 +434,84 @@ public sealed class BenchmarkCommandTests
     }
 
     [Fact]
+    public async Task RunAsync_RunJsonHasResourcesButOutputIsEmpty_DoesNotZeroV()
+    {
+        var suite = Suite.Replace("\"repeat\": 2", "\"repeat\": 1", StringComparison.Ordinal);
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent("resource \"aws_s3_bucket\" \"logs\" {}\n"), new NamedPassingGate("validate")).RunAsync(request, token),
+                CancellationToken.None,
+                new EmptyScanner());
+            foreach (var file in Directory.GetFiles(root, "*.tf", SearchOption.AllDirectories))
+            {
+                File.Delete(file);
+            }
+
+            await BenchmarkCommand.RunAsync(
+                suite,
+                root,
+                null,
+                null,
+                false,
+                "test",
+                (_, _, _) => throw new InvalidOperationException("resume should not run"),
+                CancellationToken.None,
+                new EmptyScanner());
+            var fields = CsvFields(ReadCsv(root)[1]);
+
+            Assert.Equal("1", fields[15]);
+            Assert.Equal("1", fields[21]);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
+    public void Load_TemperatureNone_IsAccepted()
+    {
+        var suite = BenchmarkSuite.Load("""
+            {
+              "name": "tiny",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": ["none"],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello" }]
+            }
+            """);
+
+        Assert.Equal("none", Assert.Single(suite.Temperatures));
+    }
+
+    [Fact]
+    public void Load_TemperatureOtherString_Throws()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => BenchmarkSuite.Load("""
+            {
+              "name": "tiny",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": ["high"],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello" }]
+            }
+            """));
+
+        Assert.Contains("temperature", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Load_RepeatZero_Throws()
     {
         var error = Assert.Throws<InvalidOperationException>(() => BenchmarkSuite.Load("""{"name":"tiny","repeat":0}"""));
@@ -614,6 +692,15 @@ public sealed class BenchmarkCommandTests
             }
 
             return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", "ok\n")]));
+        }
+    }
+
+    private sealed class EmptyScanner : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
+        {
+            var json = fileName == "checkov" ? """{"results":{"failed_checks":[]}}""" : """{"Results":[]}""";
+            return Task.FromResult(new ProcessResult(0, json, string.Empty));
         }
     }
 

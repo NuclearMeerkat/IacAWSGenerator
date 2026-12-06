@@ -11,16 +11,17 @@ internal static class MisconfigFindings
         {
             using var document = JsonDocument.Parse(ExtractJson(output));
             var ids = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             if (document.RootElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (var report in document.RootElement.EnumerateArray())
                 {
-                    ReadCheckov(report, ids);
+                    ReadCheckov(report, ids, seen);
                 }
             }
             else
             {
-                ReadCheckov(document.RootElement, ids);
+                ReadCheckov(document.RootElement, ids, seen);
             }
 
             return ids;
@@ -37,6 +38,7 @@ internal static class MisconfigFindings
         {
             using var document = JsonDocument.Parse(ExtractJson(output));
             var severities = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             if (!document.RootElement.TryGetProperty("Results", out var results) || results.ValueKind != JsonValueKind.Array)
             {
                 return severities;
@@ -56,6 +58,19 @@ internal static class MisconfigFindings
                         continue;
                     }
 
+                    var id = ReadString(finding, "ID") ?? string.Empty;
+                    var resource = string.Empty;
+                    if (finding.TryGetProperty("CauseMetadata", out var cause))
+                    {
+                        resource = ReadString(cause, "Resource") ?? string.Empty;
+                    }
+
+                    var key = id.Length == 0 ? "row\0" + severities.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : id + "\0" + resource;
+                    if (!seen.Add(key))
+                    {
+                        continue;
+                    }
+
                     severities.Add(ReadString(finding, "Severity") ?? "UNKNOWN");
                 }
             }
@@ -70,24 +85,33 @@ internal static class MisconfigFindings
 
     public static SeverityCounts CountTrivy(IEnumerable<string> severities)
     {
+        var critical = 0;
         var high = 0;
+        var medium = 0;
         var low = 0;
         foreach (var severity in severities)
         {
-            if (severity is "CRITICAL" or "HIGH")
+            switch (severity)
             {
-                high++;
-            }
-            else
-            {
-                low++;
+                case "CRITICAL":
+                    critical++;
+                    break;
+                case "HIGH":
+                    high++;
+                    break;
+                case "MEDIUM":
+                    medium++;
+                    break;
+                default:
+                    low++;
+                    break;
             }
         }
 
-        return new SeverityCounts(high, low);
+        return new SeverityCounts(critical, high, medium, low);
     }
 
-    private static void ReadCheckov(JsonElement report, List<string> ids)
+    private static void ReadCheckov(JsonElement report, List<string> ids, HashSet<string> seen)
     {
         if (!report.TryGetProperty("results", out var results) || !results.TryGetProperty("failed_checks", out var checks) || checks.ValueKind != JsonValueKind.Array)
         {
@@ -97,7 +121,13 @@ internal static class MisconfigFindings
         foreach (var check in checks.EnumerateArray())
         {
             var id = ReadString(check, "check_id");
-            if (!string.IsNullOrWhiteSpace(id))
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            var resource = ReadString(check, "resource") ?? ReadString(check, "file_path") ?? string.Empty;
+            if (seen.Add(id + "\0" + resource))
             {
                 ids.Add(id);
             }

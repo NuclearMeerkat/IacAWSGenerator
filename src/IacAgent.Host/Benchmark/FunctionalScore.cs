@@ -9,28 +9,43 @@ internal static class FunctionalScore
 {
     private const string ValidateGate = "validate";
 
-    /// <summary>1 when the last attempt's validate gate passed, otherwise 0.</summary>
-    public static int VGate(IReadOnlyList<RunGateDocument>? gates)
+    /// <summary>1 when validate passed and the configuration contains resources. Otherwise 0.</summary>
+    public static int VGate(IReadOnlyList<RunGateDocument>? gates, int resourceCount)
     {
+        if (resourceCount <= 0)
+        {
+            return 0;
+        }
+
         return gates?.Any(gate => gate.Name == ValidateGate && gate.Passed) == true ? 1 : 0;
     }
 
-    /// <summary>True when one type in the group is present. A null inventory counts as none.</summary>
-    public static bool GroupMet(IReadOnlyList<string> group, IReadOnlyDictionary<string, int>? types)
+    /// <summary>Passed weight divided by total weight. Null when the task has no list.</summary>
+    public static decimal? SIntent(IReadOnlyList<IntentCheck>? expect, IReadOnlyList<TerraformResource> resources)
     {
-        return group.Any(type => types is not null && types.TryGetValue(type, out var count) && count > 0);
+        return SIntent(expect, new IntentSource(resources, string.Empty));
     }
 
-    /// <summary>Found expect groups divided by the groups in the list. Null when the task has no list.</summary>
-    public static decimal? SIntent(IReadOnlyList<IReadOnlyList<string>>? expect, IReadOnlyDictionary<string, int>? types)
+    /// <summary>Passed weight divided by total weight. Null when the task has no list.</summary>
+    public static decimal? SIntent(IReadOnlyList<IntentCheck>? expect, IntentSource source)
     {
         if (expect is null || expect.Count == 0)
         {
             return null;
         }
 
-        var found = expect.Count(group => GroupMet(group, types));
-        return (decimal)found / expect.Count;
+        decimal passed = 0;
+        decimal total = 0;
+        foreach (var check in expect)
+        {
+            total += check.Weight;
+            if (check.IsMet(source))
+            {
+                passed += check.Weight;
+            }
+        }
+
+        return total <= 0 ? null : passed / total;
     }
 
     /// <summary>The product of the validate factor and the intent fraction. Null when intent was not scored.</summary>

@@ -3,6 +3,10 @@
     "deepseek/deepseek-v4.1-flash-1017": {
       "inputPerMillion": 0.0507,
       "outputPerMillion": 0.2028
+    },
+    "openai/gpt-4.1-mini": {
+      "inputPerMillion": 0.4,
+      "outputPerMillion": 1.6
     }
   }
 }

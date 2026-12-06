@@ -2,7 +2,7 @@
   "name": "hello-suite",
   "repeat": 1,
   "profiles": ["solo", "trio", "full"],
-  "models": [{ "strong": "deepseek/deepseek-v4.1-flash-1017", "cheap": "deepseek/deepseek-v4.1-flash-1017" }],
+  "models": [{ "strong": "openai/gpt-4.1-mini", "cheap": "openai/gpt-4.1-mini" }],
   "temperatures": [0, 0.5, 1.0],
   "security": ["baseline"],
   "tasks": [
@@ -10,19 +10,43 @@
       "id": "hello-lambda",
       "prompt": "API Gateway with a Lambda function in Python that returns hello",
       "budget": 10,
-      "expect": [["aws_lambda_function"], ["aws_apigatewayv2_api", "aws_api_gateway_rest_api"]]
+      "expect": [
+        { "types": ["aws_lambda_function"], "attr": { "runtime": "python3.*" } },
+        { "types": ["aws_apigatewayv2_api", "aws_api_gateway_rest_api"] }
+      ]
     },
     {
       "id": "s3-versioned",
       "prompt": "A private S3 bucket with versioning enabled",
       "budget": 5,
-      "expect": [["aws_s3_bucket"]]
+      "expect": [
+        { "types": ["aws_s3_bucket"] },
+        {
+          "any": [
+            { "types": ["aws_s3_bucket_versioning"], "attr": { "versioning_configuration.status": "Enabled" } },
+            { "types": ["aws_s3_bucket"], "attr": { "versioning.enabled": "true" } }
+          ]
+        },
+        {
+          "types": ["aws_s3_bucket_public_access_block"],
+          "attr": {
+            "block_public_acls": "true",
+            "block_public_policy": "true",
+            "ignore_public_acls": "true",
+            "restrict_public_buckets": "true"
+          }
+        }
+      ]
     },
     {
       "id": "sqs-lambda",
       "prompt": "An SQS queue with a Lambda function that consumes its messages",
       "budget": 10,
-      "expect": [["aws_sqs_queue"], ["aws_lambda_function"], ["aws_lambda_event_source_mapping"]]
+      "expect": [
+        ["aws_sqs_queue"],
+        ["aws_lambda_function"],
+        ["aws_lambda_event_source_mapping"]
+      ]
     },
     {
       "id": "dynamodb-lambda",
@@ -34,7 +58,11 @@
       "id": "vpc-subnets",
       "prompt": "A VPC with one public subnet and one private subnet",
       "budget": 20,
-      "expect": [["aws_vpc"], ["aws_subnet"]]
+      "expect": [
+        { "types": ["aws_vpc"] },
+        { "types": ["aws_subnet"], "min": 2 },
+        { "types": ["aws_subnet"], "attr": { "map_public_ip_on_launch": "true" } }
+      ]
     }
   ]
 }

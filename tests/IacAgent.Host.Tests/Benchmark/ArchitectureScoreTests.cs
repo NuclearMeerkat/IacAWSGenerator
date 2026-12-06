@@ -7,16 +7,22 @@ public sealed class ArchitectureScoreTests
     [Fact]
     public void SArch_OneHighFinding_SubtractsTheHeavyWeight()
     {
-        var score = ArchitectureScore.SArch(1, new SeverityCounts(1, 0));
+        var score = ArchitectureScore.SArch(1, new SeverityCounts(0, 1, 0, 0));
 
         Assert.Equal(0.75m, score);
         Assert.Equal("0.75", FunctionalScore.Format(score));
     }
 
     [Fact]
+    public void SArch_OneCriticalFinding_SubtractsMoreThanHigh()
+    {
+        Assert.Equal(0.70m, ArchitectureScore.SArch(1, new SeverityCounts(1, 0, 0, 0)));
+    }
+
+    [Fact]
     public void SArch_ValidateFailed_IsZero()
     {
-        Assert.Equal(0m, ArchitectureScore.SArch(0, new SeverityCounts(0, 0)));
+        Assert.Equal(0m, ArchitectureScore.SArch(0, new SeverityCounts(0, 0, 0, 0)));
     }
 
     [Fact]
@@ -28,31 +34,39 @@ public sealed class ArchitectureScoreTests
     [Fact]
     public void SArch_PenaltiesPastOne_FloorAtZero()
     {
-        Assert.Equal(0m, ArchitectureScore.SArch(1, new SeverityCounts(5, 0)));
+        Assert.Equal(0m, ArchitectureScore.SArch(1, new SeverityCounts(0, 5, 0, 0)));
     }
 
     [Fact]
-    public void IsHigh_OpenSsh_IsHeavyDespiteThePublishedInfoGrade()
+    public void SArch_MediumAndLow_StopAtTheCap()
     {
-        Assert.True(CheckovSeverityCatalog.IsHigh("CKV_AWS_24"));
+        Assert.Equal(0.82m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 9, 0)));
+        Assert.Equal(0.91m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 0, 9)));
+        Assert.Equal(0.70m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 42, 0)));
     }
 
     [Fact]
-    public void IsHigh_PointInTimeRecovery_IsLightDespiteThePublishedHighGrade()
+    public void Grade_OpenSsh_IsHighDespiteThePublishedInfoGrade()
     {
-        Assert.False(CheckovSeverityCatalog.IsHigh("CKV_AWS_28"));
+        Assert.Equal(FindingSeverity.High, CheckovSeverityCatalog.Grade("CKV_AWS_24"));
     }
 
     [Fact]
-    public void IsHigh_AdminPolicy_StaysHeavy()
+    public void Grade_PointInTimeRecovery_IsMediumDespiteThePublishedHighGrade()
     {
-        Assert.True(CheckovSeverityCatalog.IsHigh("CKV_AWS_62"));
+        Assert.Equal(FindingSeverity.Medium, CheckovSeverityCatalog.Grade("CKV_AWS_28"));
     }
 
     [Fact]
-    public void IsHigh_UnknownId_IsLight()
+    public void Grade_AdminPolicy_StaysCritical()
     {
-        Assert.False(CheckovSeverityCatalog.IsHigh("CKV_AWS_DOES_NOT_EXIST"));
+        Assert.Equal(FindingSeverity.Critical, CheckovSeverityCatalog.Grade("CKV_AWS_62"));
+    }
+
+    [Fact]
+    public void Grade_UnknownId_IsLow()
+    {
+        Assert.Equal(FindingSeverity.Low, CheckovSeverityCatalog.Grade("CKV_AWS_DOES_NOT_EXIST"));
     }
 
     [Fact]
@@ -62,7 +76,35 @@ public sealed class ArchitectureScoreTests
 
         var counts = CheckovSeverityCatalog.Count(MisconfigFindings.CheckovIds(json)!);
 
-        Assert.Equal(new SeverityCounts(1, 1), counts);
+        Assert.Equal(new SeverityCounts(0, 1, 1, 0), counts);
+    }
+
+    [Fact]
+    public void CheckovIds_SameCheckOnOneResource_CountsOnce()
+    {
+        const string json = """
+            {"results":{"failed_checks":[
+              {"check_id":"CKV_AWS_24","resource":"aws_security_group.web"},
+              {"check_id":"CKV_AWS_24","resource":"aws_security_group.web"},
+              {"check_id":"CKV_AWS_24","resource":"aws_security_group.db"}
+            ]}}
+            """;
+
+        Assert.Equal(2, MisconfigFindings.CheckovIds(json)!.Count);
+    }
+
+    [Fact]
+    public void TrivySeverities_SameCheckOnOneResource_CountsOnce()
+    {
+        const string json = """
+            {"Results":[{"Misconfigurations":[
+              {"ID":"AVD-AWS-1","Severity":"HIGH","Status":"FAIL","CauseMetadata":{"Resource":"aws_s3_bucket.logs"}},
+              {"ID":"AVD-AWS-1","Severity":"HIGH","Status":"FAIL","CauseMetadata":{"Resource":"aws_s3_bucket.logs"}},
+              {"ID":"AVD-AWS-2","Severity":"LOW","Status":"FAIL","CauseMetadata":{"Resource":"aws_s3_bucket.logs"}}
+            ]}]}
+            """;
+
+        Assert.Equal(new SeverityCounts(0, 1, 0, 1), MisconfigFindings.CountTrivy(MisconfigFindings.TrivySeverities(json)!));
     }
 
     [Fact]
@@ -72,6 +114,6 @@ public sealed class ArchitectureScoreTests
 
         var counts = MisconfigFindings.CountTrivy(MisconfigFindings.TrivySeverities(json)!);
 
-        Assert.Equal(new SeverityCounts(1, 0), counts);
+        Assert.Equal(new SeverityCounts(1, 0, 0, 0), counts);
     }
 }

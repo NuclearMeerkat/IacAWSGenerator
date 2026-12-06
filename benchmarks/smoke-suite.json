@@ -1,0 +1,28 @@
+{
+  "name": "smoke",
+  "repeat": 1,
+  "profiles": ["solo", "trio", "full"],
+  "models": [{ "strong": "openai/gpt-4.1-mini", "cheap": "openai/gpt-4.1-mini" }],
+  "temperatures": [0.2],
+  "security": ["baseline"],
+  "runTimeoutMinutes": 15,
+  "tasks": [
+    {
+      "id": "order-service",
+      "prompt": "In eu-central-1, build an order service. A REST API exposes POST /orders, GET /orders with page and limit defaulting to 20, GET /orders/count, and GET /orders/{id}. POST /orders accepts a JSON body with productId and quantity and places the order on a queue. One Python Lambda serves the API. A second Python Lambda reads the queue and stores the order in a DynamoDB table. Each stored order has an id, productId, quantity, and status. When an order is stored, also write a JSON receipt into an S3 bucket. Name the table orders, the queue orders, and the bucket order-receipts.",
+      "budget": 10,
+      "expect": [
+        { "types": ["provider.aws"], "attr": { "region": "eu-central-1" }, "weight": 1 },
+        { "types": ["aws_apigatewayv2_api", "aws_api_gateway_rest_api"], "weight": 2 },
+        { "routes": ["POST /orders", "GET /orders", "GET /orders/count", "GET /orders/{id}"], "weight": 3 },
+        { "link": "two-python-roles", "weight": 3 },
+        { "link": "api-to-lambda", "weight": 3 },
+        { "link": "post-to-queue", "weight": 2 },
+        { "link": "queue-to-consumer", "weight": 3 },
+        { "link": "orders-table", "weight": 2 },
+        { "link": "receipt", "weight": 2 },
+        { "text": ["productId", "quantity", "page", "limit", "20"], "weight": 2 }
+      ]
+    }
+  ]
+}

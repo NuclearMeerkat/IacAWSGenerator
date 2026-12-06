@@ -1,5 +1,6 @@
 using IacAgent.Plugins.Models;
 
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
 namespace IacAgent.Host.Tests.Models;
@@ -20,6 +21,28 @@ public sealed class ModelRouterTests
         var router = new ModelRouter(new ModelConnection("strong", null, null, null), EmptyPrices());
 
         Assert.Null(router.CreateChatOptions().Temperature);
+    }
+
+    [Fact]
+    public void CreateChatOptions_OpenRouter_CapsCompletionAndUsesLowReasoning()
+    {
+        var router = new ModelRouter(new ModelConnection("strong", null, null, 0.2f), EmptyPrices());
+
+        var options = router.CreateChatOptions();
+
+        Assert.Equal(ModelRouter.MaxCompletionTokens, options.MaxOutputTokens);
+        Assert.Equal(ReasoningEffort.Low, options.Reasoning?.Effort);
+    }
+
+    [Fact]
+    public void CreateChatOptions_LocalEndpoint_CapsCompletionWithoutReasoning()
+    {
+        var router = new ModelRouter(new ModelConnection("strong", null, "http://127.0.0.1:11434", 0.2f), EmptyPrices());
+
+        var options = router.CreateChatOptions();
+
+        Assert.Equal(ModelRouter.MaxCompletionTokens, options.MaxOutputTokens);
+        Assert.Null(options.Reasoning);
     }
 
     [Fact]

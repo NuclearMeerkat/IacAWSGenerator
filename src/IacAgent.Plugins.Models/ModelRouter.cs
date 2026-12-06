@@ -14,6 +14,9 @@ internal sealed class ModelRouter(ModelConnection connection, PriceTable prices)
 {
     private const string OpenRouterEndpoint = "https://openrouter.ai/api/v1";
 
+    /// <summary>Stops one completion from using a provider reasoning budget near 2^18 tokens.</summary>
+    internal const int MaxCompletionTokens = 65536;
+
     /// <inheritdoc />
     public string GetModelId(ModelTier tier)
     {
@@ -23,7 +26,24 @@ internal sealed class ModelRouter(ModelConnection connection, PriceTable prices)
     /// <inheritdoc />
     public ChatOptions CreateChatOptions()
     {
-        return new ChatOptions { Temperature = connection.Temperature };
+        return new ChatOptions
+        {
+            Temperature = connection.Temperature,
+            MaxOutputTokens = MaxCompletionTokens,
+            Reasoning = SendsReasoningEffort() ? new ReasoningOptions { Effort = ReasoningEffort.Low } : null,
+        };
+    }
+
+    /// <summary>OpenRouter accepts reasoning effort. A local server may reject the field.</summary>
+    private bool SendsReasoningEffort()
+    {
+        if (string.IsNullOrWhiteSpace(connection.Endpoint))
+        {
+            return true;
+        }
+
+        return Uri.TryCreate(connection.Endpoint, UriKind.Absolute, out var endpoint)
+            && endpoint.Host.Contains("openrouter", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <inheritdoc />

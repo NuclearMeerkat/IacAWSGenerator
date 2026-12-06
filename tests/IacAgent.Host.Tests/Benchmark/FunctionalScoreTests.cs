@@ -10,7 +10,7 @@ public sealed class FunctionalScoreTests
     {
         var gates = new RunGateDocument[] { new() { Name = "validate", Passed = true, IssueCount = 0, BlockingCount = 0 } };
 
-        Assert.Equal(1, FunctionalScore.VGate(gates));
+        Assert.Equal(1, FunctionalScore.VGate(gates, 1));
     }
 
     [Fact]
@@ -18,24 +18,68 @@ public sealed class FunctionalScoreTests
     {
         var failed = new RunGateDocument[] { new() { Name = "validate", Passed = false, IssueCount = 1, BlockingCount = 1 } };
 
-        Assert.Equal(0, FunctionalScore.VGate(failed));
-        Assert.Equal(0, FunctionalScore.VGate(null));
+        Assert.Equal(0, FunctionalScore.VGate(failed, 1));
+        Assert.Equal(0, FunctionalScore.VGate(null, 1));
+    }
+
+    [Fact]
+    public void VGate_NoResources_ReturnsZero()
+    {
+        var gates = new RunGateDocument[] { new() { Name = "validate", Passed = true, IssueCount = 0, BlockingCount = 0 } };
+
+        Assert.Equal(0, FunctionalScore.VGate(gates, 0));
     }
 
     [Fact]
     public void SIntent_HalfTheGroups_ReturnsHalf()
     {
-        IReadOnlyList<IReadOnlyList<string>> expect = [["aws_lambda_function"], ["aws_s3_bucket"]];
-        var types = new Dictionary<string, int> { ["aws_lambda_function"] = 1 };
+        IReadOnlyList<IntentCheck> expect =
+        [
+            new([new IntentClause(["aws_lambda_function"], 1, IntentClause.None)]),
+            new([new IntentClause(["aws_s3_bucket"], 1, IntentClause.None)]),
+        ];
+        TerraformResource[] resources = [new("aws_lambda_function", "hello", IntentClause.None)];
 
-        Assert.Equal(0.5m, FunctionalScore.SIntent(expect, types));
+        Assert.Equal(0.5m, FunctionalScore.SIntent(expect, resources));
     }
 
     [Fact]
     public void SIntent_NoExpect_ReturnsNull()
     {
-        Assert.Null(FunctionalScore.SIntent(null, new Dictionary<string, int>()));
-        Assert.Null(FunctionalScore.SIntent([], new Dictionary<string, int>()));
+        Assert.Null(FunctionalScore.SIntent(null, []));
+        Assert.Null(FunctionalScore.SIntent([], []));
+    }
+
+    [Fact]
+    public void SIntent_CountAndLiteralAttribute_IgnoresADifferentName()
+    {
+        IReadOnlyList<IntentCheck> expect =
+        [
+            new([new IntentClause(["aws_lambda_function"], 2, new Dictionary<string, string> { ["runtime"] = "python3.*" })]),
+            new([new IntentClause(["aws_sqs_queue"], 1, new Dictionary<string, string> { ["name"] = "orders" })]),
+        ];
+        TerraformResource[] resources =
+        [
+            new("aws_lambda_function", "api", new Dictionary<string, string> { ["runtime"] = "python3.12" }),
+            new("aws_lambda_function", "consumer", new Dictionary<string, string> { ["runtime"] = "python3.12" }),
+            new("aws_sqs_queue", "dlq", new Dictionary<string, string> { ["name"] = "orders-dlq" }),
+        ];
+
+        Assert.Equal(0.5m, FunctionalScore.SIntent(expect, resources));
+        Assert.Equal("aws_sqs_queue[name=orders]", expect[1].Label);
+    }
+
+    [Fact]
+    public void SIntent_Weights_ScoresPassedWeightOverTotal()
+    {
+        IReadOnlyList<IntentCheck> expect =
+        [
+            new([new IntentClause(["aws_lambda_event_source_mapping"], 1, IntentClause.None)], 3m),
+            new([new IntentClause(["aws_sqs_queue"], 1, IntentClause.None)], 1m),
+        ];
+        TerraformResource[] resources = [new("aws_lambda_event_source_mapping", "orders", IntentClause.None)];
+
+        Assert.Equal(0.75m, FunctionalScore.SIntent(expect, resources));
     }
 
     [Fact]

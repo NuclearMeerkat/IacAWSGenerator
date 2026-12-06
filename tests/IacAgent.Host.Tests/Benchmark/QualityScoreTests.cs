@@ -7,40 +7,49 @@ public sealed class QualityScoreTests
     [Fact]
     public void SQuality_FullScores_IsOneHundred()
     {
-        Assert.Equal(100m, QualityScore.SQuality(1, 1m, 1m, 1m));
+        Assert.Equal(100m, QualityScore.SQuality(1m, 1m, 1m));
     }
 
     [Fact]
-    public void SQuality_ValidateFailed_IsZero()
+    public void SQuality_IntentMissed_IsZero()
     {
-        Assert.Equal(0m, QualityScore.SQuality(0, 1m, 1m, 1m));
+        Assert.Equal(0m, QualityScore.SQuality(0m, 1m, 1m));
     }
 
     [Fact]
-    public void SQuality_WeightedMix_UsesTheStatedWeights()
+    public void SQuality_FullIntent_AdjustsBySecurityAndTime()
     {
-        var score = QualityScore.SQuality(1, 1m, 0.5m, 0.5m);
+        Assert.Equal(80m, QualityScore.SQuality(1m, 0.5m, 0.5m));
+    }
 
-        Assert.Equal(80m, score);
+    [Fact]
+    public void SQuality_PartialIntent_MultipliesTheAdjustment()
+    {
+        Assert.Equal(50m, QualityScore.SQuality(0.5m, 1m, 1m));
     }
 
     [Fact]
     public void SQuality_MissingArchitecture_IsNull()
     {
-        Assert.Null(QualityScore.SQuality(1, 1m, null, 1m));
+        Assert.Null(QualityScore.SQuality(1m, null, 1m));
     }
 
     [Fact]
-    public void Efficiency_OneDollarAndOneSecond_EqualsQuality()
+    public void Efficiency_OneDollar_EqualsQuality()
     {
-        var efficiency = QualityScore.Efficiency(80m, 0.999m, 1000, 0);
-
-        Assert.Equal(80m, efficiency);
+        Assert.Equal(80m, QualityScore.Efficiency(80m, 1m));
     }
 
     [Fact]
-    public void Efficiency_MissingCost_IsNull()
+    public void Efficiency_QuadrupleCost_HalvesTheScore()
     {
-        Assert.Null(QualityScore.Efficiency(80m, null, 1000, 0));
+        Assert.Equal(40m, QualityScore.Efficiency(80m, 4m));
+    }
+
+    [Fact]
+    public void Efficiency_MissingOrZeroCost_IsNull()
+    {
+        Assert.Null(QualityScore.Efficiency(80m, null));
+        Assert.Null(QualityScore.Efficiency(80m, 0m));
     }
 }
