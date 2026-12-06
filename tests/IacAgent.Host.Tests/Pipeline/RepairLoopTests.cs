@@ -52,6 +52,51 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
+    public async Task RunAsync_ValidateFailed_SkipsInfracost()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var validate = new CountingNamedGate("validate", 10, passed: false);
+            var checkov = new CountingNamedGate("checkov", 20, passed: true);
+            var infracost = new CountingNamedGate("infracost", 30, passed: false);
+            var runner = RepairLoopFixture.CreateRunner(new SwitchingDeveloper(), [validate, checkov, infracost]);
+            var result = await runner.RunAsync(RepairLoopFixture.Request(directory, maxRepairs: 0), CancellationToken.None);
+            var json = await File.ReadAllTextAsync(Path.Combine(directory, "run.json"));
+
+            Assert.Equal(RunOutcome.GateFailed, result.Outcome);
+            Assert.Equal(1, validate.Calls);
+            Assert.Equal(1, checkov.Calls);
+            Assert.Equal(0, infracost.Calls);
+            Assert.DoesNotContain("\"name\": \"infracost\"", json, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_ValidatePassed_RunsInfracost()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var validate = new CountingNamedGate("validate", 10, passed: true);
+            var infracost = new CountingNamedGate("infracost", 30, passed: true);
+            var runner = RepairLoopFixture.CreateRunner(new SwitchingDeveloper(), [validate, infracost]);
+            var result = await runner.RunAsync(RepairLoopFixture.Request(directory, maxRepairs: 0), CancellationToken.None);
+
+            Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+            Assert.Equal(1, infracost.Calls);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_OverBudget_ReturnsBudgetExceeded()
     {
         var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
@@ -403,4 +448,21 @@ public sealed class RepairLoopTests
         }
     }
 
+    private sealed class CountingNamedGate(string name, int order, bool passed) : IGate
+    {
+        public int Calls { get; private set; }
+
+        public string Name => name;
+
+        public int Order => order;
+
+        public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
+        {
+            Calls++;
+            IReadOnlyList<GateIssue> issues = passed
+                ? []
+                : [new GateIssue("main.tf", 1, "broken", "error", "broken")];
+            return Task.FromResult(new GateResult(name, passed, issues));
+        }
+    }
 }

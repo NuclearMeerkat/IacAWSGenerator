@@ -10,6 +10,9 @@ namespace IacAgent.Host.Pipeline;
 /// <summary>Asks the developer for files, runs the gates, and stops on the loop rules.</summary>
 internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IReadOnlyList<IRedactionRule> rules)
 {
+    private const string ValidateGate = "validate";
+    private const string InfracostGate = "infracost";
+
     private readonly Redactor _redactor = new(rules);
     public async Task<RepairResult> RunAsync(
         PipelineProfile profile,
@@ -198,14 +201,31 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
         var results = new List<GatePass>();
         foreach (var gate in gates)
         {
-            logger.LogInformation("Running gate {Gate}.", gate.Name);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var result = await gate.CheckAsync(artifact, cancellationToken).ConfigureAwait(false);
-            watch.Stop();
-            results.Add(new GatePass(result, watch.ElapsedMilliseconds));
+            if (SkipInfracost(gate, results))
+            {
+                logger.LogInformation("Skipping infracost because validate failed.");
+                continue;
+            }
+
+            results.Add(await RunGateAsync(gate, artifact, cancellationToken).ConfigureAwait(false));
         }
 
         return results;
+    }
+
+    private static bool SkipInfracost(IGate gate, List<GatePass> results)
+    {
+        return gate.Name == InfracostGate
+            && results.Exists(pass => pass.Result.GateName == ValidateGate && !pass.Result.Passed);
+    }
+
+    private async Task<GatePass> RunGateAsync(IGate gate, Artifact artifact, CancellationToken cancellationToken)
+    {
+        logger.LogInformation("Running gate {Gate}.", gate.Name);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = await gate.CheckAsync(artifact, cancellationToken).ConfigureAwait(false);
+        watch.Stop();
+        return new GatePass(result, watch.ElapsedMilliseconds);
     }
 
     private static GateResult DeveloperFailure(string? failureMessage)

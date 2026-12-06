@@ -26,6 +26,20 @@ internal static class RepairLoopFixture
         IAgent? orchestrator = null,
         IAgent? advisor = null)
     {
+        return CreateRunner(developer, [gate], maxTokens, profileRepairs, rules, router, reviewer, orchestrator, advisor);
+    }
+
+    internal static PipelineRunner CreateRunner(
+        IAgent developer,
+        IReadOnlyList<IGate> gates,
+        int? maxTokens = null,
+        int profileRepairs = 3,
+        IEnumerable<IRedactionRule>? rules = null,
+        IModelRouter? router = null,
+        IAgent? reviewer = null,
+        IAgent? orchestrator = null,
+        IAgent? advisor = null)
+    {
         var agents = new List<IAgent>();
         if (orchestrator is not null)
         {
@@ -45,7 +59,7 @@ internal static class RepairLoopFixture
 
         var services = new ServiceCollection().BuildServiceProvider();
         var catalog = new ProfileCatalog([new ScriptedProfile(agents, profileRepairs, maxTokens)]);
-        return new PipelineRunner(catalog, [gate], services, NullLogger<PipelineRunner>.Instance, router ?? new IdleRouter(), rules ?? [], new QuietProcessRunner());
+        return new PipelineRunner(catalog, gates, services, NullLogger<PipelineRunner>.Instance, router ?? new IdleRouter(), rules ?? [], new QuietProcessRunner());
     }
 
     internal static GenerateRequest Request(string directory, string profile = "scripted", int? maxRepairs = 3, int? maxTokens = null)
