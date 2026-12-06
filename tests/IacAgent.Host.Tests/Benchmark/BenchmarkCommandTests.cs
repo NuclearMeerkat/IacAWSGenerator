@@ -77,6 +77,34 @@ public sealed class BenchmarkCommandTests
     }
 
     [Fact]
+    public async Task RunAsync_ResumeWithChangedPrompt_DoesNotReuseTheOldRow()
+    {
+        var agent = new FileAgent();
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(Suite, null, null, null, false, "test", (request, _, token) => Pipeline(agent).RunAsync(request, token), CancellationToken.None);
+            foreach (var runJson in Directory.GetFiles(root, "run.json", SearchOption.AllDirectories))
+            {
+                var text = File.ReadAllText(runJson).Replace("\"input\":", "\"input\":424242,\"ignoredInput\":", StringComparison.Ordinal);
+                File.WriteAllText(runJson, text.Replace("\"prompt\": \"hello\"", "\"prompt\": \"old\"", StringComparison.Ordinal));
+            }
+
+            var calls = agent.Calls;
+            var changed = Suite.Replace("\"prompt\": \"hello\"", "\"prompt\": \"goodbye\"", StringComparison.Ordinal);
+            await BenchmarkCommand.RunAsync(changed, root, null, null, false, "test", (request, _, token) => Pipeline(agent).RunAsync(request, token), CancellationToken.None);
+            var lines = ReadCsv(root);
+
+            Assert.Equal(calls + 2, agent.Calls);
+            Assert.Equal("goodbye", Field(lines[1], 0));
+            Assert.DoesNotContain("424242", lines[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_RunThrows_ContinuesAndRecordsTheRow()
     {
         var agent = new ThrowingThenFileAgent();
@@ -222,6 +250,48 @@ public sealed class BenchmarkCommandTests
     }
 
     [Fact]
+    public async Task RunAsync_ExpectAttribute_ReadsTheGeneratedFile()
+    {
+        const string suite = """
+            {
+              "name": "attr",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello", "expect": [{ "types": ["aws_lambda_function"], "attr": { "runtime": "python3.*" } }] }]
+            }
+            """;
+        const string content = """
+            resource "aws_lambda_function" "hello" {
+              runtime = "nodejs20.x"
+            }
+            """;
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent(content), new NamedPassingGate("validate")).RunAsync(request, token),
+                CancellationToken.None);
+            var fields = CsvFields(ReadCsv(root)[1]);
+
+            Assert.Equal("false", fields[^10]);
+            Assert.Equal("aws_lambda_function[runtime=python3.*]", fields[^9]);
+            Assert.Equal("0", fields[^8]);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_NoExpect_LeavesIntentColumnsEmpty()
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
@@ -300,8 +370,8 @@ public sealed class BenchmarkCommandTests
                 new ScriptedScanner());
             var fields = CsvFields(ReadCsv(root)[1]);
 
-            Assert.Equal("0.75", fields[^7]);
-            Assert.Equal("0.98", fields[^6]);
+            Assert.Equal("0.7", fields[^7]);
+            Assert.Equal("0.99", fields[^6]);
         }
         finally
         {

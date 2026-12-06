@@ -109,7 +109,7 @@ public static class BenchmarkCommand
         CancellationToken cancellationToken)
     {
         var runJson = Path.Combine(combination.Directory, "run.json");
-        if (!File.Exists(runJson))
+        if (!SamePrompt(runJson, combination.Task.Prompt))
         {
             Directory.CreateDirectory(combination.Directory);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -141,6 +141,24 @@ public static class BenchmarkCommand
 
         var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
         return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
+    }
+
+    private static bool SamePrompt(string runJson, string prompt)
+    {
+        if (!File.Exists(runJson))
+        {
+            return false;
+        }
+
+        try
+        {
+            var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
+            return document is not null && string.Equals(document.Prompt, prompt, StringComparison.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static async Task<(SeverityCounts? Checkov, SeverityCounts? Trivy)> ScanAsync(
@@ -221,15 +239,16 @@ public static class BenchmarkCommand
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
-            var (intentMet, missingGroups) = IntentColumns(combination.Task.Expect, document.Resources.Types);
-            var vGate = FunctionalScore.VGate(last?.Gates);
-            var sFunc = FunctionalScore.SFunc(vGate, FunctionalScore.SIntent(combination.Task.Expect, document.Resources.Types));
+            var source = GeneratedTerraform.Read(Path.GetDirectoryName(runJson) ?? string.Empty);
+            var (intentMet, missingGroups) = IntentColumns(combination.Task.Expect, source);
+            var vGate = FunctionalScore.VGate(last?.Gates, source.ResourceCount);
+            var sFunc = FunctionalScore.SFunc(vGate, FunctionalScore.SIntent(combination.Task.Expect, source));
             var sArch = ArchitectureScore.SArch(vGate, scores.Checkov);
             var sTrivy = ArchitectureScore.SArch(vGate, scores.Trivy);
             var genMs = PerformanceScore.GenMs(document.Iterations);
             var cliMs = PerformanceScore.CliMs(document.Iterations);
-            var sPerf = PerformanceScore.SPerf(genMs, cliMs, document.Iterations.Count);
-            var quality = QualityScore.SQuality(vGate, sFunc, sArch, sPerf);
+            var sPerf = PerformanceScore.SPerf(genMs, cliMs);
+            var quality = QualityScore.SQuality(sFunc, sArch, sPerf);
             return combination.Row(
                 document.Outcome,
                 document.Iterations.Count,
@@ -249,7 +268,7 @@ public static class BenchmarkCommand
                 cliMs.ToString(CultureInfo.InvariantCulture),
                 FunctionalScore.Format(sPerf),
                 FunctionalScore.Format(quality),
-                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd, genMs, cliMs)));
+                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)));
         }
         catch (JsonException)
         {
@@ -257,9 +276,7 @@ public static class BenchmarkCommand
         }
     }
 
-    private static (string Met, string Missing) IntentColumns(
-        IReadOnlyList<IReadOnlyList<string>>? expect,
-        IReadOnlyDictionary<string, int> types)
+    private static (string Met, string Missing) IntentColumns(IReadOnlyList<IntentCheck>? expect, IntentSource source)
     {
         if (expect is null || expect.Count == 0)
         {
@@ -267,11 +284,11 @@ public static class BenchmarkCommand
         }
 
         var missing = new List<string>();
-        foreach (var group in expect)
+        foreach (var check in expect)
         {
-            if (!FunctionalScore.GroupMet(group, types))
+            if (!check.IsMet(source))
             {
-                missing.Add(string.Join(',', group));
+                missing.Add(check.Label);
             }
         }
 
