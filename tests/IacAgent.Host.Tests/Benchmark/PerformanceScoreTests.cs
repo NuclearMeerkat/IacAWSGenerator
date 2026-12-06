@@ -5,25 +5,21 @@ namespace IacAgent.Host.Tests.Benchmark;
 public sealed class PerformanceScoreTests
 {
     [Fact]
-    public void SPerf_ThirtySecondsAndOneCycle_ScoresNearTheTop()
+    public void SPerf_ThirtySeconds_IsNearTheTop()
     {
-        var score = PerformanceScore.SPerf(30_000, 0, 1);
-
-        Assert.Equal(0.925m, score);
+        Assert.Equal(0.9m, PerformanceScore.SPerf(30_000, 0));
     }
 
     [Fact]
-    public void SPerf_TwoMinutesAndOneCycle_IsNoticeablyLower()
+    public void SPerf_TwoMinutes_IsNoticeablyLower()
     {
-        var score = PerformanceScore.SPerf(120_000, 0, 1);
-
-        Assert.Equal(0.7m, score);
+        Assert.Equal(0.6m, PerformanceScore.SPerf(120_000, 0));
     }
 
     [Fact]
-    public void SPerf_PastTheCap_TimeTermIsZero()
+    public void SPerf_PastTheCap_IsZero()
     {
-        Assert.Equal(0.25m, PerformanceScore.SPerf(300_000, 0, 1));
+        Assert.Equal(0m, PerformanceScore.SPerf(300_000, 0));
     }
 
     [Fact]
@@ -48,8 +44,41 @@ public sealed class PerformanceScoreTests
     }
 
     [Fact]
-    public void SPerf_NoCycles_IsNull()
+    public void CliMs_TwoIterations_SumsBoth()
     {
-        Assert.Null(PerformanceScore.SPerf(0, 0, 0));
+        var iterations = new IacAgent.Host.Recording.RunIterationDocument[]
+        {
+            Iteration(100, 0),
+            Iteration(250, 0),
+        };
+
+        Assert.Equal(350, PerformanceScore.CliMs(iterations));
+    }
+
+    [Fact]
+    public void GenMs_TwoIterations_SumsBoth()
+    {
+        var iterations = new IacAgent.Host.Recording.RunIterationDocument[]
+        {
+            Iteration(0, 10),
+            Iteration(0, 15),
+        };
+
+        Assert.Equal(25, PerformanceScore.GenMs(iterations));
+    }
+
+    private static IacAgent.Host.Recording.RunIterationDocument Iteration(long cliMs, long decodeMs)
+    {
+        return new()
+        {
+            Gates = [new() { Name = "validate", Passed = true, IssueCount = 0, BlockingCount = 0, DurationMs = cliMs }],
+            Tokens = new IacAgent.Host.Recording.RunTokensDocument { DecodeMs = decodeMs },
+        };
+    }
+
+    [Fact]
+    public void SPerf_ZeroTime_IsOne()
+    {
+        Assert.Equal(1m, PerformanceScore.SPerf(0, 0));
     }
 }

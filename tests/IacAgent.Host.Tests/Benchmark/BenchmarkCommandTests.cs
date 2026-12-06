@@ -105,6 +105,60 @@ public sealed class BenchmarkCommandTests
     }
 
     [Fact]
+    public async Task RunAsync_RunThrowsBeforeRunJson_RecordsTheMessage()
+    {
+        const string message = "The benchmark host could not be created.";
+        var suite = Suite.Replace("\"repeat\": 2", "\"repeat\": 1", StringComparison.Ordinal);
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (_, _, _) => throw new InvalidOperationException(message),
+                CancellationToken.None);
+            var lines = ReadCsv(root);
+
+            Assert.Equal("Error", Field(lines[1], 9));
+            Assert.EndsWith(message, lines[1], StringComparison.Ordinal);
+            Assert.Contains(message, File.ReadAllText(Path.Combine(root, "bench.log")), StringComparison.Ordinal);
+            Assert.False(Directory.GetFiles(root, "run.json", SearchOption.AllDirectories).Any());
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_RunJsonHasError_CopiesItToTheCsv()
+    {
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                Suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ThrowingThenFileAgent()).RunAsync(request, token),
+                CancellationToken.None);
+            var lines = ReadCsv(root);
+
+            Assert.Equal("Error", Field(lines[1], 9));
+            Assert.EndsWith("boom", lines[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_RunThrows_ContinuesAndRecordsTheRow()
     {
         var agent = new ThrowingThenFileAgent();
@@ -229,11 +283,11 @@ public sealed class BenchmarkCommandTests
         var fields = await IntentRow("intent-met", content, withExpect: true);
 
         Assert.Equal("hello", fields[0]);
-        Assert.Equal("true", fields[^10]);
-        Assert.Equal(string.Empty, fields[^9]);
-        Assert.Equal("0", fields[^8]);
+        Assert.Equal("true", fields[^11]);
+        Assert.Equal(string.Empty, fields[^10]);
+        Assert.Equal("0", fields[^9]);
+        Assert.Equal(string.Empty, fields[^8]);
         Assert.Equal(string.Empty, fields[^7]);
-        Assert.Equal(string.Empty, fields[^6]);
     }
 
     [Fact]
@@ -244,9 +298,9 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-miss", content, withExpect: true);
 
-        Assert.Equal("false", fields[^10]);
-        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^9]);
-        Assert.Equal("0", fields[^8]);
+        Assert.Equal("false", fields[^11]);
+        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^10]);
+        Assert.Equal("0", fields[^9]);
     }
 
     [Fact]
@@ -281,9 +335,9 @@ public sealed class BenchmarkCommandTests
                 CancellationToken.None);
             var fields = CsvFields(ReadCsv(root)[1]);
 
-            Assert.Equal("false", fields[^10]);
-            Assert.Equal("aws_lambda_function[runtime=python3.*]", fields[^9]);
-            Assert.Equal("0", fields[^8]);
+            Assert.Equal("false", fields[^11]);
+            Assert.Equal("aws_lambda_function[runtime=python3.*]", fields[^10]);
+            Assert.Equal("0", fields[^9]);
         }
         finally
         {
@@ -296,9 +350,9 @@ public sealed class BenchmarkCommandTests
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
 
+        Assert.Equal(string.Empty, fields[^11]);
         Assert.Equal(string.Empty, fields[^10]);
         Assert.Equal(string.Empty, fields[^9]);
-        Assert.Equal(string.Empty, fields[^8]);
     }
 
     [Fact]
@@ -332,9 +386,9 @@ public sealed class BenchmarkCommandTests
             var fields = CsvFields(ReadCsv(root)[1]);
 
             Assert.Equal("say hello, please", fields[0]);
-            Assert.Equal("0.5", fields[^8]);
+            Assert.Equal("0.5", fields[^9]);
+            Assert.Equal(string.Empty, fields[^8]);
             Assert.Equal(string.Empty, fields[^7]);
-            Assert.Equal(string.Empty, fields[^6]);
         }
         finally
         {
@@ -370,8 +424,8 @@ public sealed class BenchmarkCommandTests
                 new ScriptedScanner());
             var fields = CsvFields(ReadCsv(root)[1]);
 
-            Assert.Equal("0.7", fields[^7]);
-            Assert.Equal("0.99", fields[^6]);
+            Assert.Equal("0.7", fields[^8]);
+            Assert.Equal("0.99", fields[^7]);
         }
         finally
         {
@@ -424,7 +478,7 @@ public sealed class BenchmarkCommandTests
                 CancellationToken.None);
             var lines = ReadCsv(root);
             Assert.StartsWith("prompt,", lines[0], StringComparison.Ordinal);
-            Assert.EndsWith("sPerf,sQuality,e", lines[0], StringComparison.Ordinal);
+            Assert.EndsWith("sPerf,sQuality,e,error", lines[0], StringComparison.Ordinal);
             return CsvFields(lines[1]);
         }
         finally

@@ -121,6 +121,7 @@ public static class BenchmarkCommand
             {
                 timeout.CancelAfter(TimeSpan.FromMinutes(combination.TimeoutMinutes));
             }
+            string? failure = null;
             try
             {
                 await run(combination.Request(), combination.Task.Budget, timeout.Token).ConfigureAwait(false);
@@ -133,14 +134,26 @@ public static class BenchmarkCommand
             {
                 await MarkTimedOutAsync(combination, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                // The pipeline writes run.json and rethrows. The suite keeps going.
+                failure = exception.Message;
+                AppendBenchLog(combination, exception.Message);
+            }
+
+            if (failure is not null && !File.Exists(runJson))
+            {
+                return combination.ErrorRow(failure);
             }
         }
 
         var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
-        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
+        return File.Exists(runJson) ? ReadRow(combination, runJson, scores) : combination.ErrorRow("The combination failed before run.json was written.");
+    }
+
+    private static void AppendBenchLog(Combination combination, string message)
+    {
+        var line = combination.Directory + " " + message.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
+        File.AppendAllText(Path.Combine(combination.Root, "bench.log"), line + Environment.NewLine);
     }
 
     private static bool SamePrompt(string runJson, string prompt)
@@ -235,7 +248,7 @@ public static class BenchmarkCommand
             var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
             if (document is null)
             {
-                return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
+                return combination.ErrorRow("run.json could not be read.");
             }
 
             var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
@@ -268,11 +281,12 @@ public static class BenchmarkCommand
                 cliMs.ToString(CultureInfo.InvariantCulture),
                 FunctionalScore.Format(sPerf),
                 FunctionalScore.Format(quality),
-                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)));
+                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)),
+                document.Error ?? string.Empty);
         }
         catch (JsonException)
         {
-            return combination.Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty);
+            return combination.ErrorRow("run.json could not be read.");
         }
     }
 
@@ -357,7 +371,8 @@ public static class BenchmarkCommand
             string tCliMs,
             string sPerf,
             string sQuality,
-            string efficiency)
+            string efficiency,
+            string error = "")
         {
             var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
             return
@@ -390,7 +405,13 @@ public static class BenchmarkCommand
                 sPerf,
                 sQuality,
                 efficiency,
+                error,
             ];
+        }
+
+        public IReadOnlyList<string> ErrorRow(string message)
+        {
+            return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, message);
         }
 
         private string ModelFolder()
