@@ -107,6 +107,8 @@ internal sealed class ScriptedChatClient(params string[] responses) : IChatClien
 
     public string? LastUser { get; private set; }
 
+    public string? LastSystem { get; private set; }
+
     public List<string> Users { get; } = [];
 
     public int Calls { get; private set; }
@@ -139,6 +141,7 @@ internal sealed class ScriptedChatClient(params string[] responses) : IChatClien
     private void Record(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         Calls++;
+        LastSystem = messages.FirstOrDefault(message => message.Role == ChatRole.System)?.Text;
         LastUser = messages.Last().Text;
         Users.Add(LastUser);
         LastOptions = options;

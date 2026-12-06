@@ -5,6 +5,19 @@ namespace IacAgent.Plugins.Agents.Tests.Trio;
 public sealed class DeveloperAgentTests
 {
     [Fact]
+    public async Task RunAsync_SystemPrompt_RequiresAnArchiveForTheLambdaPackage()
+    {
+        var client = new ScriptedChatClient("""{"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        await developer.RunAsync(new AgentContext("hello", true, """{"summary":"api"}"""), CancellationToken.None);
+
+        Assert.Contains("data \"archive_file\"", client.LastSystem, StringComparison.Ordinal);
+        Assert.Contains("filebase64sha256", client.LastSystem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RunAsync_InvalidJsonThenRepaired_ReturnsFiles()
     {
         var client = new ScriptedChatClient(
