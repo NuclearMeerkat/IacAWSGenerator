@@ -97,6 +97,66 @@ whole configuration. Full's four repairs consumed 14,449 input tokens for this r
 asking for `main.tf`, `iam.tf`, `api.tf` would make the existing context design do what it was
 written to do.
 
+### B4. Give the agents Trivy findings, as a curated gate and a measured condition
+
+Today the agents see Checkov only. Trivy runs post-hoc in `Benchmark/MisconfigScanner.cs` for
+scoring and never reaches an agent. The idea of feeding it in is sound in principle — Checkov's free
+tier leaves severity empty, so `CheckovSeverityCatalog` defaults 29 of 35 findings to `Low` — but the
+7 December Trivy output shows the raw feed would do harm, and shows why:
+
+```
+HIGH  AWS-0086  S3 Access block should block public ACL        aws_s3_bucket.upload_manifests
+HIGH  AWS-0087  S3 Access block should block public policy     aws_s3_bucket.upload_manifests
+HIGH  AWS-0091  S3 Access Block should Ignore Public ACL       aws_s3_bucket.upload_manifests
+HIGH  AWS-0093  S3 Access block should restrict public bucket  aws_s3_bucket.upload_manifests
+HIGH  AWS-0096  Unencrypted SQS queue                          aws_sqs_queue.uploads
+HIGH  AWS-0132  S3 encryption should use Customer Managed Keys  aws_s3_bucket.upload_manifests
+```
+
+Three problems, in order of importance:
+
+1. **Four of the six HIGH findings are one missing resource.** AWS-0086, 0087, 0091 and 0093 are
+   facets of a single fix, which the LOW finding AWS-0094 states outright: each bucket should define
+   an `aws_s3_bucket_public_access_block`. The dedupe key in `MisconfigFindings.TrivySeverities` is
+   `ID + resource`, so one absent four-line resource scores 4 × 0.25 = 1.00 and floors `sTrivy` by
+   itself. `sTrivy = 0` has never been evidence that a configuration is insecure.
+2. **Two of the six demand what the security policy excludes.** AWS-0132 wants a customer-managed KMS
+   key, and `AGENTS.md` section 1 lists KMS CMK among the checks that stay advisory under `baseline`
+   because they can only be fixed by adding infrastructure. AWS-0096 may be satisfiable with the
+   `sqs_managed_sse_enabled` attribute or may require a KMS key; that has to be verified against the
+   installed Trivy before either answer is trusted. Sending these to the developer would instruct the
+   models to add a KMS key, which the same project calls over-engineering and which a parsimony
+   metric would then penalise — the log-group trap in A2, one layer deeper.
+3. **Trivy is currently the only held-out scanner.** Checkov is inside the repair loop, so the agents
+   fix what it shows them and it passes with zero blocking issues. Trivy is outside the loop and
+   still finds things. That asymmetry measures whether gate-driven repair generalises or only
+   satisfies the checker it was shown, which is a finding in its own right about this architecture.
+   Putting Trivy in the loop spends it, so it should be spent deliberately.
+
+So the conclusion is not that Trivy is more reliable than Checkov. The two are miscalibrated in
+opposite directions: Checkov under-grades because severity is absent, Trivy over-counts because one
+fix appears as four rules and it demands customer-managed keys.
+
+What to do, when measurement is trustworthy:
+
+- Curate a Trivy blocking list the way `CheckovOptions.BlockingChecks` was curated. On this evidence
+  it would be short: the access-block family is one free resource closing a real public-exposure
+  hole, which is worth blocking on even though it adds a resource, because that exclusion rule was
+  written for VPCs and NAT gateways rather than a no-cost guard. Leave the CMK checks advisory.
+  `AGENTS.md` hard rule 9 applies — verify every AVD ID against the installed Trivy.
+- Dedupe by fix rather than by rule id, at least collapsing the access-block family. Deferred rather
+  than done now because deciding which rules are facets of one fix is a curation judgement; until it
+  exists, `results.csv` reports raw per-severity counts and the documentation states that they are
+  rule instances.
+- Add it as a suite dimension, `scanners: ["checkov", "checkov+trivy"]`, in the same shape as
+  `security: ["baseline","strict"]`, so the held-out arm survives and the effect of the second
+  scanner becomes a result instead of a changed constant.
+
+Architecturally this costs nothing in Host or Core: a `TrivyGate : IGate` plus `TrivyOptions` in
+`Plugins.Gates` and one registration line in `Cli`, which is extension point 2 working as designed.
+Advisory findings already reach the security reviewer, so `review.md` would carry the second
+perspective before anything blocks.
+
 ---
 
 ## C. Smaller prompt defects
