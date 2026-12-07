@@ -3,21 +3,28 @@ namespace IacAgent.Host.Benchmark;
 /// <summary>Combines the run scores. Alpha is the cost sensitivity, 0.5.</summary>
 internal static class QualityScore
 {
-    public const decimal BaseWeight = 0.60m;
+    public const decimal BaseWeight = 0.70m;
     public const decimal ArchWeight = 0.30m;
-    public const decimal PerfWeight = 0.10m;
     public const decimal Alpha = 0.5m;
 
-    /// <summary>100 times functional fit times the security and time adjustment. Null when any score is missing.</summary>
-    public static decimal? SQuality(decimal? sFunc, decimal? sArch, decimal? sPerf)
+    /// <summary>
+    /// 100 times functional fit times the security adjustment, so security can lower a perfect
+    /// functional score by at most 30 percent. Null when either score is missing.
+    /// </summary>
+    /// <remarks>
+    /// Decode and tool time are deliberately absent. They describe the run that produced the
+    /// configuration rather than the configuration itself, and the research question already counts
+    /// time on the cost side. While time sat in here the whole score reduced to a straight line in
+    /// it, because the other terms did not vary.
+    /// </remarks>
+    public static decimal? SQuality(decimal? sFunc, decimal? sArch)
     {
-        if (sFunc is null || sArch is null || sPerf is null)
+        if (sFunc is null || sArch is null)
         {
             return null;
         }
 
-        var adjustment = BaseWeight + (ArchWeight * sArch.Value) + (PerfWeight * sPerf.Value);
-        return 100m * sFunc.Value * adjustment;
+        return 100m * sFunc.Value * (BaseWeight + (ArchWeight * sArch.Value));
     }
 
     /// <summary>Quality divided by cost to the power of alpha. Null when quality is missing or cost is missing or zero.</summary>

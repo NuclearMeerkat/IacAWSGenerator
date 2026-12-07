@@ -42,7 +42,21 @@ public sealed class ArchitectureScoreTests
     {
         Assert.Equal(0.82m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 9, 0)));
         Assert.Equal(0.91m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 0, 9)));
-        Assert.Equal(0.70m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 42, 0)));
+        Assert.Equal(0.40m, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 42, 0)));
+    }
+
+    /// <summary>
+    /// The grade mix Checkov actually produced on the 7 December runs: no critical or high findings,
+    /// because free Checkov leaves severity empty and an unmapped id grades low. At the old 0.30 cap
+    /// every one of these scored exactly 0.70, which made the term a constant.
+    /// </summary>
+    [Theory]
+    [InlineData(25, 0.63)]
+    [InlineData(27, 0.61)]
+    [InlineData(29, 0.59)]
+    public void SArch_TheObservedGradeMix_StaysBelowTheCapAndVaries(int low, double expected)
+    {
+        Assert.Equal((decimal)expected, ArchitectureScore.SArch(1, new SeverityCounts(0, 0, 6, low)));
     }
 
     [Fact]

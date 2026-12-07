@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 
+using IacAgent.Core;
+
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
 
@@ -159,7 +161,11 @@ internal static class BenchmarkRow
             var genMs = PerformanceScore.GenMs(document.Iterations);
             var cliMs = PerformanceScore.CliMs(document.Iterations);
             var sPerf = PerformanceScore.SPerf(genMs, cliMs);
-            var quality = QualityScore.SQuality(sFunc, sArch, sPerf);
+
+            // A rejected run has an outcome, not a quality. Scoring it 0 put "did not work" on the
+            // same scale as "worked badly", which makes a mean over repeats meaningless.
+            var accepted = string.Equals(document.Outcome, nameof(RunOutcome.Succeeded), StringComparison.Ordinal);
+            var quality = accepted ? QualityScore.SQuality(sFunc, sArch) : null;
             return combination.Row(
                 document.Outcome,
                 document.Iterations.Count,

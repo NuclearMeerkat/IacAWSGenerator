@@ -396,6 +396,50 @@ public sealed class BenchmarkCommandTests
         }
     }
 
+    /// <summary>
+    /// A rejected run has an outcome, not a quality. Scoring it 0 put "did not work" on the same
+    /// scale as "worked badly", so a mean over repeats mixed the two.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_GateFailed_LeavesQualityAndEfficiencyEmpty()
+    {
+        const string suite = """
+            {
+              "name": "rejected",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello", "expect": [["aws_lambda_function"]] }]
+            }
+            """;
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent("resource \"aws_lambda_function\" \"hello\" {}\n"), new NamedFailingGate("validate")).RunAsync(request, token),
+                CancellationToken.None,
+                new ScriptedScanner());
+            var fields = CsvFields(ReadCsv(root)[1]);
+
+            Assert.Equal("GateFailed", fields[9]);
+            Assert.Equal("0", fields[^9]);
+            Assert.Equal("0", fields[^8]);
+            Assert.Equal(string.Empty, fields[^3]);
+            Assert.Equal(string.Empty, fields[^2]);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
     [Fact]
     public async Task RunAsync_Scanners_WritesBothArchitectureScores()
     {
@@ -724,6 +768,18 @@ public sealed class BenchmarkCommandTests
         public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
         {
             return Task.FromResult(new GateResult(Name, true, []));
+        }
+    }
+
+    private sealed class NamedFailingGate(string name) : IGate
+    {
+        public string Name => name;
+
+        public int Order => 1;
+
+        public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new GateResult(Name, false, [new GateIssue("main.tf", 1, "rule", "error", "broken")]));
         }
     }
 
