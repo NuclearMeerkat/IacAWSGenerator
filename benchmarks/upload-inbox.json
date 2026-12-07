@@ -1,6 +1,6 @@
 {
   "name": "upload-inbox",
-  "repeat": 1,
+  "repeat": 3,
   "profiles": ["solo", "trio", "full"],
   "models": [{ "strong": "openai/gpt-4.1-mini", "cheap": "openai/gpt-4.1-mini" }],
   "temperatures": [0.2],
