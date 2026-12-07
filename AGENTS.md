@@ -180,6 +180,7 @@ docs/
   run-json.md                  schema of run.json
   aot-notes.md                 Native AOT result
   observations.md              findings from real runs (for the thesis)
+  backlog.md                   real findings deliberately deferred; do not start before measurement is trustworthy
 AGENTS.md
 README.md
 ```
