@@ -58,6 +58,27 @@ public sealed class UploadInboxExpectTests
     }
 
     [Fact]
+    public void SIntent_RootFromADataSource_StillFindsTheRoutes()
+    {
+        var expect = Load();
+        var terraform = Inbox.Replace(
+            "parent_id = aws_api_gateway_rest_api.uploads.root_resource_id",
+            "parent_id = data.aws_api_gateway_resource.root.id",
+            StringComparison.Ordinal)
+            + """
+
+            data "aws_api_gateway_resource" "root" {
+              rest_api_id = aws_api_gateway_rest_api.uploads.id
+              path        = "/"
+            }
+            """;
+        var source = IntentSource.From([new GeneratedFile("main.tf", terraform), new GeneratedFile("api.py", Handler)]);
+
+        Assert.True(expect.Single(check => check.Routes is not null).IsMet(source));
+        Assert.Equal(1m, FunctionalScore.SIntent(expect, source));
+    }
+
+    [Fact]
     public void SIntent_InterpolatedBucket_FailsTheNameCheck()
     {
         var expect = Load();

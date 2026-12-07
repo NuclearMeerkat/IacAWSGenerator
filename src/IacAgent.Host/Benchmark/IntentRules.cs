@@ -5,6 +5,8 @@ namespace IacAgent.Host.Benchmark;
 /// <summary>Relationship, route, and handler checks that a resource attribute cannot express.</summary>
 internal static class IntentRules
 {
+    private const string RootDataSource = "data.aws_api_gateway_resource.";
+
     public static readonly string[] Links =
     [
         "two-python-roles",
@@ -172,7 +174,7 @@ internal static class IntentRules
                 }
 
                 string? path = null;
-                if (parent.Contains("root_resource_id", StringComparison.Ordinal))
+                if (IsApiRoot(parent))
                 {
                     path = "/" + part;
                 }
@@ -207,6 +209,18 @@ internal static class IntentRules
 
             yield return Normalize(http + " " + path);
         }
+    }
+
+    /// <summary>
+    /// The API root is written either as <c>rest_api.x.root_resource_id</c> or as a
+    /// <c>data "aws_api_gateway_resource"</c> lookup of <c>/</c>. Both put the child at the top of the path.
+    /// A data lookup of a deeper path would also read as the root; the data block's own
+    /// <c>path</c> is not available here because the inventory keeps resources, not data sources.
+    /// </summary>
+    private static bool IsApiRoot(string parentId)
+    {
+        return parentId.Contains("root_resource_id", StringComparison.Ordinal)
+            || parentId.Contains(RootDataSource, StringComparison.Ordinal);
     }
 
     private static bool IsPython(IReadOnlyList<TerraformResource> resources, string name)
