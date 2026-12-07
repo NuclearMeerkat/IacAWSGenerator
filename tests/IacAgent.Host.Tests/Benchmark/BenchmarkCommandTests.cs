@@ -282,12 +282,12 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-met", content, withExpect: true);
 
-        Assert.Equal("hello", fields[0]);
-        Assert.Equal("true", fields[^11]);
-        Assert.Equal(string.Empty, fields[^10]);
-        Assert.Equal("0", fields[^9]);
-        Assert.Equal(string.Empty, fields[^8]);
-        Assert.Equal(string.Empty, fields[^7]);
+        Assert.Equal("hello", fields["prompt"]);
+        Assert.Equal("true", fields["intentMet"]);
+        Assert.Equal(string.Empty, fields["missingGroups"]);
+        Assert.Equal("0", fields["sFunc"]);
+        Assert.Equal(string.Empty, fields["sArch"]);
+        Assert.Equal(string.Empty, fields["sTrivy"]);
     }
 
     [Fact]
@@ -298,9 +298,9 @@ public sealed class BenchmarkCommandTests
             """;
         var fields = await IntentRow("intent-miss", content, withExpect: true);
 
-        Assert.Equal("false", fields[^11]);
-        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields[^10]);
-        Assert.Equal("0", fields[^9]);
+        Assert.Equal("false", fields["intentMet"]);
+        Assert.Equal("aws_lambda_function|aws_apigatewayv2_api,aws_api_gateway_rest_api", fields["missingGroups"]);
+        Assert.Equal("0", fields["sFunc"]);
     }
 
     [Fact]
@@ -333,11 +333,11 @@ public sealed class BenchmarkCommandTests
                 "test",
                 (request, _, token) => Pipeline(new ContentAgent(content), new NamedPassingGate("validate")).RunAsync(request, token),
                 CancellationToken.None);
-            var fields = CsvFields(ReadCsv(root)[1]);
+            var fields = Row(ReadCsv(root));
 
-            Assert.Equal("false", fields[^11]);
-            Assert.Equal("aws_lambda_function[runtime=python3.*]", fields[^10]);
-            Assert.Equal("0", fields[^9]);
+            Assert.Equal("false", fields["intentMet"]);
+            Assert.Equal("aws_lambda_function[runtime=python3.*]", fields["missingGroups"]);
+            Assert.Equal("0", fields["sFunc"]);
         }
         finally
         {
@@ -350,9 +350,9 @@ public sealed class BenchmarkCommandTests
     {
         var fields = await IntentRow("intent-none", "ok\n", withExpect: false);
 
-        Assert.Equal(string.Empty, fields[^11]);
-        Assert.Equal(string.Empty, fields[^10]);
-        Assert.Equal(string.Empty, fields[^9]);
+        Assert.Equal(string.Empty, fields["intentMet"]);
+        Assert.Equal(string.Empty, fields["missingGroups"]);
+        Assert.Equal(string.Empty, fields["sFunc"]);
     }
 
     [Fact]
@@ -383,12 +383,12 @@ public sealed class BenchmarkCommandTests
                 "test",
                 (request, _, token) => Pipeline(new ContentAgent(content), new NamedPassingGate("validate")).RunAsync(request, token),
                 CancellationToken.None);
-            var fields = CsvFields(ReadCsv(root)[1]);
+            var fields = Row(ReadCsv(root));
 
-            Assert.Equal("say hello, please", fields[0]);
-            Assert.Equal("0.5", fields[^9]);
-            Assert.Equal(string.Empty, fields[^8]);
-            Assert.Equal(string.Empty, fields[^7]);
+            Assert.Equal("say hello, please", fields["prompt"]);
+            Assert.Equal("0.5", fields["sFunc"]);
+            Assert.Equal(string.Empty, fields["sArch"]);
+            Assert.Equal(string.Empty, fields["sTrivy"]);
         }
         finally
         {
@@ -426,13 +426,13 @@ public sealed class BenchmarkCommandTests
                 (request, _, token) => Pipeline(new ContentAgent("resource \"aws_lambda_function\" \"hello\" {}\n"), new NamedFailingGate("validate")).RunAsync(request, token),
                 CancellationToken.None,
                 new ScriptedScanner());
-            var fields = CsvFields(ReadCsv(root)[1]);
+            var fields = Row(ReadCsv(root));
 
-            Assert.Equal("GateFailed", fields[9]);
-            Assert.Equal("0", fields[^9]);
-            Assert.Equal("0", fields[^8]);
-            Assert.Equal(string.Empty, fields[^3]);
-            Assert.Equal(string.Empty, fields[^2]);
+            Assert.Equal("GateFailed", fields["outcome"]);
+            Assert.Equal("0", fields["sFunc"]);
+            Assert.Equal("0", fields["sArch"]);
+            Assert.Equal(string.Empty, fields["sQuality"]);
+            Assert.Equal(string.Empty, fields["e"]);
         }
         finally
         {
@@ -466,10 +466,21 @@ public sealed class BenchmarkCommandTests
                 (request, _, token) => Pipeline(new ContentAgent("resource \"aws_s3_bucket\" \"logs\" {}\n"), new NamedPassingGate("validate")).RunAsync(request, token),
                 CancellationToken.None,
                 new ScriptedScanner());
-            var fields = CsvFields(ReadCsv(root)[1]);
+            var fields = Row(ReadCsv(root));
 
-            Assert.Equal("0.7", fields[^8]);
-            Assert.Equal("0.99", fields[^7]);
+            Assert.Equal("0.7", fields["sArch"]);
+            Assert.Equal("0.99", fields["sTrivy"]);
+
+            // The counts behind each score, so 0.7 can be read as one critical finding rather than
+            // as a pile of nitpicks that happened to reach the cap.
+            Assert.Equal("1", fields["ckvCritical"]);
+            Assert.Equal("0", fields["ckvHigh"]);
+            Assert.Equal("0", fields["ckvMedium"]);
+            Assert.Equal("0", fields["ckvLow"]);
+            Assert.Equal("0", fields["trivyCritical"]);
+            Assert.Equal("0", fields["trivyHigh"]);
+            Assert.Equal("0", fields["trivyMedium"]);
+            Assert.Equal("1", fields["trivyLow"]);
         }
         finally
         {
@@ -508,10 +519,10 @@ public sealed class BenchmarkCommandTests
                 (_, _, _) => throw new InvalidOperationException("resume should not run"),
                 CancellationToken.None,
                 new EmptyScanner());
-            var fields = CsvFields(ReadCsv(root)[1]);
+            var fields = Row(ReadCsv(root));
 
-            Assert.Equal("1", fields[15]);
-            Assert.Equal("1", fields[21]);
+            Assert.Equal("1", fields["resourceCount"]);
+            Assert.Equal("1", fields["sArch"]);
         }
         finally
         {
@@ -571,7 +582,7 @@ public sealed class BenchmarkCommandTests
         Assert.Equal(ExitCodes.ConfigError, code);
     }
 
-    private static async Task<string[]> IntentRow(string name, string content, bool withExpect)
+    private static async Task<Dictionary<string, string>> IntentRow(string name, string content, bool withExpect)
     {
         var expect = withExpect
             ? """, "expect": [["aws_lambda_function"], ["aws_apigatewayv2_api", "aws_api_gateway_rest_api"]]"""
@@ -601,12 +612,27 @@ public sealed class BenchmarkCommandTests
             var lines = ReadCsv(root);
             Assert.StartsWith("prompt,", lines[0], StringComparison.Ordinal);
             Assert.EndsWith("sPerf,sQuality,e,error", lines[0], StringComparison.Ordinal);
-            return CsvFields(lines[1]);
+            return Row(lines);
         }
         finally
         {
             DeleteBench();
         }
+    }
+
+    /// <summary>One CSV row keyed by its header name, so adding a column does not move every assertion.</summary>
+    private static Dictionary<string, string> Row(string[] lines, int index = 1)
+    {
+        var header = CsvFields(lines[0]);
+        var values = CsvFields(lines[index]);
+        Assert.Equal(header.Length, values.Length);
+        var row = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var column = 0; column < header.Length; column++)
+        {
+            row[header[column]] = values[column];
+        }
+
+        return row;
     }
 
     private static string[] CsvFields(string line)

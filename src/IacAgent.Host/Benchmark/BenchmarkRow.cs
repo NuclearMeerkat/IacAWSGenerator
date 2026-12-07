@@ -72,6 +72,8 @@ internal sealed record Combination(
         string sPerf,
         string sQuality,
         string efficiency,
+        SeverityCounts? checkovCounts = null,
+        SeverityCounts? trivyCounts = null,
         string error = "")
     {
         var cheap = string.IsNullOrWhiteSpace(Model.Cheap) ? Model.Strong : Model.Cheap;
@@ -100,6 +102,8 @@ internal sealed record Combination(
             sFunc,
             sArch,
             sTrivy,
+            .. Counts(checkovCounts),
+            .. Counts(trivyCounts),
             tGenMs,
             tCliMs,
             sPerf,
@@ -111,7 +115,28 @@ internal sealed record Combination(
 
     public IReadOnlyList<string> ErrorRow(string message)
     {
-        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, message);
+        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, error: message);
+    }
+
+    /// <summary>
+    /// The four grades behind one scanner's score, so a reader can tell 30 nitpicks from one real
+    /// hole. These are rule instances, not distinct fixes: one absent public-access block appears as
+    /// four high findings. Empty cells when the scanner did not run.
+    /// </summary>
+    private static IEnumerable<string> Counts(SeverityCounts? counts)
+    {
+        if (counts is null)
+        {
+            return [string.Empty, string.Empty, string.Empty, string.Empty];
+        }
+
+        return
+        [
+            counts.Value.Critical.ToString(CultureInfo.InvariantCulture),
+            counts.Value.High.ToString(CultureInfo.InvariantCulture),
+            counts.Value.Medium.ToString(CultureInfo.InvariantCulture),
+            counts.Value.Low.ToString(CultureInfo.InvariantCulture),
+        ];
     }
 
     private string ModelFolder()
@@ -186,6 +211,8 @@ internal static class BenchmarkRow
                 FunctionalScore.Format(sPerf),
                 FunctionalScore.Format(quality),
                 FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)),
+                scores.Checkov,
+                scores.Trivy,
                 document.Error ?? string.Empty);
         }
         catch (JsonException)

@@ -8,7 +8,12 @@ internal static class BenchmarkCsv
     public static string Format(IReadOnlyList<IReadOnlyList<string>> rows)
     {
         var builder = new StringBuilder();
-        builder.AppendLine("prompt,task,profile,strongModel,cheapModel,temperature,security,maxRetries,repeat,outcome,iterations,inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues,intentMet,missingGroups,sFunc,sArch,sTrivy,tGenMs,tCliMs,sPerf,sQuality,e,error");
+        builder.AppendLine(
+            "prompt,task,profile,strongModel,cheapModel,temperature,security,maxRetries,repeat,outcome,iterations," +
+            "inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues,intentMet,missingGroups," +
+            "sFunc,sArch,sTrivy," +
+            "ckvCritical,ckvHigh,ckvMedium,ckvLow,trivyCritical,trivyHigh,trivyMedium,trivyLow," +
+            "tGenMs,tCliMs,sPerf,sQuality,e,error");
         foreach (var row in rows)
         {
             builder.AppendLine(string.Join(',', row.Select(Quote)));
