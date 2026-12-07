@@ -189,16 +189,68 @@ perspective before anything blocks.
 
 ---
 
-## E. Infrastructure
+## E. Cost measurement
 
-### E1. Self-host the Infracost pricing API
+### E1. `M_load`: monthly cost at a declared reference load
 
-The Infracost CLI is Apache-2.0 and the Cloud Pricing API is Apache-2.0 and self-hostable, so there
-is no licensing reason to replace it, and Terracost (the main open-source alternative) has narrower
-resource coverage. The reason to self-host is methodological: upstream prices refresh weekly, so a
-monthly-cost figure recorded in December is not comparable with one recorded in February. A
-self-hosted instance pins the price snapshot and makes the figure reproducible, and it also removes
-the 1,000-call-per-month cap on the hosted free tier before any large suite runs.
+Replaces an earlier version of this entry that was wrong twice over. It described the v0.10
+self-hosted pricing architecture, which does not apply to the installed CLI, and it claimed that
+usage files had been removed from 2.x, which is false. What follows was verified against Infracost
+**2.21.0** on 7 December 2026.
 
-Point `INFRACOST_PRICING_API_ENDPOINT` at a local container. Record the snapshot date in
-`run.json` so the prices behind a number are identifiable.
+**How usage files actually work in 2.x.** There is no `--usage-file` flag, and an
+`infracost-usage.yml` sitting in the scanned directory is **not** auto-detected — tested at a git
+root, still `$0`. What works is an `infracost.yml` that names it:
+
+```yaml
+version: "0.3"
+projects:
+  - path: .
+    usage_file: infracost-usage.yml
+```
+
+With that file the trio design went from `$0` to **`$16.66`** a month at one million requests:
+
+```
+aws_api_gateway_rest_api.uploads_api          $3.5000
+aws_cloudwatch_log_group.api_lambda_log_group $3.0000
+aws_cloudwatch_log_group.queue_processor_...  $3.0000
+aws_dynamodb_table.uploads                    $3.6765
+aws_lambda_function.api_lambda                $0.6167
+aws_lambda_function.queue_processor_lambda    $0.6167
+aws_sqs_queue.uploads                         $0.4000
+```
+
+Two findings from that breakdown. REST API Gateway costs about $3.50 per million requests, so the
+REST-versus-HTTP-API choice is roughly a 3.5x swing on that line in any task that does not pin the
+protocol. And the two CloudWatch log groups are $6.00 of the $16.66, the largest single item — the
+resources the prompt never asked for, that `Prompts/Developer.md` currently tells the model to add
+(see A2), and that trio and full each created two of while solo created none.
+
+**Why this is deferred, and why it stays out of `sQuality`.**
+
+1. The usage file is keyed by resource address, and the models choose those names — `api_lambda` in
+   one run, `worker_lambda` in another. A static usage file cannot match across runs. The fix is to
+   generate it per run from `TerraformResourceInventory`, which already yields type and name for
+   every resource, driven by a per-type reference load declared in the suite file. That is real work
+   and only pays off once tasks differ in traffic shape.
+2. A type missing from that load table prices at `$0` silently, which flatters whichever model
+   reached for something unanticipated. The rule that makes it safe is the one already used for the
+   LLM `pricing` table in `iacagent.json`: a usage-metered type with no entry means **no `M_load`
+   figure for that row at all**, plus a record of which type was missing. An absent cell beats a
+   number that under-counts.
+3. It prices **declared** resources. AWS creates a Lambda log group whether or not the configuration
+   declares one, and the ingest costs the same either way, so a design that omits it merely looks
+   cheaper — and declaring one with explicit retention is the better practice, since undeclared
+   groups never expire. `M_load` therefore rewards under-declaration, which is why it belongs beside
+   tokens, dollars and time as a reported axis with its assumed load stated, and not inside a
+   quality score.
+
+### E2. Repair-churn columns
+
+Deferred on 7 December as not yet needed. `results.csv` carries only the last iteration's issue
+counts, so the 7 December full run's progression of 2 to 6 to 2 to 0 blocking issues — iteration two
+made the configuration worse before it recovered — is invisible in the sheet. Two columns derived
+from `document.Iterations`, a first-attempt and a maximum blocking count, would expose it without any
+schema change, because the per-iteration data is already recorded. Worth doing when repair behaviour
+becomes the question, since it is the one dimension on which only a multi-agent profile can differ.
