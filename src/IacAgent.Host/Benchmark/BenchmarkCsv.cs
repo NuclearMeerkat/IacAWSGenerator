@@ -13,7 +13,7 @@ internal static class BenchmarkCsv
             "inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues,intentMet,missingGroups," +
             "sFunc,sArch,sTrivy," +
             "ckvCritical,ckvHigh,ckvMedium,ckvLow,trivyCritical,trivyHigh,trivyMedium,trivyLow," +
-            "tGenMs,tCliMs,sPerf,sQuality,e,error");
+            "tGenMs,tCliMs,monthlyFixedUsd,sPerf,sQuality,e,error");
         foreach (var row in rows)
         {
             builder.AppendLine(string.Join(',', row.Select(Quote)));

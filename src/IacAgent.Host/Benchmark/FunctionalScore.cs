@@ -17,7 +17,13 @@ internal static class FunctionalScore
             return 0;
         }
 
-        return gates?.Any(gate => gate.Name == ValidateGate && gate.Passed) == true ? 1 : 0;
+        return ValidatePassed(gates) ? 1 : 0;
+    }
+
+    /// <summary>Whether the recorded gates show a passing validate. Also decides whether a design is worth pricing.</summary>
+    public static bool ValidatePassed(IReadOnlyList<RunGateDocument>? gates)
+    {
+        return gates?.Any(gate => gate.Name == ValidateGate && gate.Passed) == true;
     }
 
     /// <summary>Passed weight divided by total weight. Null when the task has no list.</summary>

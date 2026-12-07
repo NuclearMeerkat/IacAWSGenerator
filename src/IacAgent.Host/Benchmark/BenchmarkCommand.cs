@@ -109,6 +109,7 @@ public static class BenchmarkCommand
         CancellationToken cancellationToken)
     {
         var runJson = Path.Combine(combination.Directory, "run.json");
+        string? failure = null;
         if (!SamePrompt(runJson, combination.Task.Prompt))
         {
             Directory.CreateDirectory(combination.Directory);
@@ -121,7 +122,6 @@ public static class BenchmarkCommand
             {
                 timeout.CancelAfter(TimeSpan.FromMinutes(combination.TimeoutMinutes));
             }
-            string? failure = null;
             try
             {
                 await run(combination.Request(), combination.Task.Budget, timeout.Token).ConfigureAwait(false);
@@ -140,14 +140,17 @@ public static class BenchmarkCommand
                 AppendBenchLog(combination, exception.Message);
             }
 
-            if (failure is not null && !File.Exists(runJson))
-            {
-                return combination.ErrorRow(failure);
-            }
         }
 
-        var scores = await ScanAsync(architecture, combination.Directory, cancellationToken).ConfigureAwait(false);
-        return File.Exists(runJson) ? BenchmarkRow.Read(combination, runJson, scores) : combination.ErrorRow("The combination failed before run.json was written.");
+        // Nothing to score and nothing for the scanners to read, so do not spend three tools on it.
+        var document = ReadDocument(runJson);
+        if (document is null)
+        {
+            return combination.ErrorRow(failure ?? "The combination failed before run.json was written.");
+        }
+
+        var scores = await ScanAsync(architecture, combination.Directory, document, cancellationToken).ConfigureAwait(false);
+        return BenchmarkRow.Read(combination, document, scores);
     }
 
     private static void AppendBenchLog(Combination combination, string message)
@@ -158,35 +161,52 @@ public static class BenchmarkCommand
 
     private static bool SamePrompt(string runJson, string prompt)
     {
-        if (!File.Exists(runJson))
-        {
-            return false;
-        }
-
-        try
-        {
-            var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
-            return document is not null && string.Equals(document.Prompt, prompt, StringComparison.Ordinal);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        var document = ReadDocument(runJson);
+        return document is not null && string.Equals(document.Prompt, prompt, StringComparison.Ordinal);
     }
 
-    private static async Task<(SeverityCounts? Checkov, SeverityCounts? Trivy)> ScanAsync(
+    private static async Task<ScanResults> ScanAsync(
         IArchitectureScanner? architecture,
         string directory,
+        RunDocument document,
         CancellationToken cancellationToken)
     {
         if (architecture is null || !Directory.Exists(directory))
         {
-            return (null, null);
+            return ScanResults.None;
         }
 
         var checkov = await architecture.CheckovAsync(directory, cancellationToken).ConfigureAwait(false);
         var trivy = await architecture.TrivyAsync(directory, cancellationToken).ConfigureAwait(false);
-        return (checkov, trivy);
+
+        // Infracost's Terraform parser is what spent three minutes per iteration on the configurations
+        // that did not validate. Pricing one is pointless anyway, so only ask when validate passed.
+        var cost = FunctionalScore.ValidatePassed(LastGates(document))
+            ? await architecture.MonthlyFixedUsdAsync(directory, cancellationToken).ConfigureAwait(false)
+            : null;
+        return new ScanResults(checkov, trivy, cost);
+    }
+
+    private static IReadOnlyList<RunGateDocument>? LastGates(RunDocument document)
+    {
+        return document.Iterations.Count == 0 ? null : document.Iterations[^1].Gates;
+    }
+
+    private static RunDocument? ReadDocument(string runJson)
+    {
+        if (!File.Exists(runJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task MarkTimedOutAsync(Combination combination, CancellationToken cancellationToken)

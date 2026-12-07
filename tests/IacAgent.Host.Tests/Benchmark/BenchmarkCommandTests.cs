@@ -109,6 +109,7 @@ public sealed class BenchmarkCommandTests
     {
         const string message = "The benchmark host could not be created.";
         var suite = Suite.Replace("\"repeat\": 2", "\"repeat\": 1", StringComparison.Ordinal);
+        var scanner = new ScriptedScanner();
         try
         {
             var root = await BenchmarkCommand.RunAsync(
@@ -119,13 +120,17 @@ public sealed class BenchmarkCommandTests
                 false,
                 "test",
                 (_, _, _) => throw new InvalidOperationException(message),
-                CancellationToken.None);
+                CancellationToken.None,
+                scanner);
             var lines = ReadCsv(root);
 
             Assert.Equal("Error", Field(lines[1], 9));
             Assert.EndsWith(message, lines[1], StringComparison.Ordinal);
             Assert.Contains(message, File.ReadAllText(Path.Combine(root, "bench.log")), StringComparison.Ordinal);
             Assert.False(Directory.GetFiles(root, "run.json", SearchOption.AllDirectories).Any());
+
+            // Every score column is empty for this row, so running three tools over it is pure waste.
+            Assert.Empty(scanner.Tools);
         }
         finally
         {
@@ -440,6 +445,49 @@ public sealed class BenchmarkCommandTests
         }
     }
 
+    /// <summary>
+    /// Infracost's Terraform parser is what spent three minutes per iteration on the configurations
+    /// that did not validate, and pricing one is pointless anyway.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_ValidateFailed_DoesNotPriceTheDesign()
+    {
+        const string suite = """
+            {
+              "name": "nocost",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{ "id": "hello", "prompt": "hello" }]
+            }
+            """;
+        var scanner = new ScriptedScanner();
+        try
+        {
+            var root = await BenchmarkCommand.RunAsync(
+                suite,
+                null,
+                null,
+                null,
+                false,
+                "test",
+                (request, _, token) => Pipeline(new ContentAgent("resource \"aws_s3_bucket\" \"logs\" {}\n"), new NamedFailingGate("validate")).RunAsync(request, token),
+                CancellationToken.None,
+                scanner);
+            var fields = Row(ReadCsv(root));
+
+            Assert.Equal(string.Empty, fields["monthlyFixedUsd"]);
+            Assert.DoesNotContain("infracost", scanner.Tools);
+            Assert.Contains("checkov", scanner.Tools);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
     [Fact]
     public async Task RunAsync_Scanners_WritesBothArchitectureScores()
     {
@@ -481,6 +529,9 @@ public sealed class BenchmarkCommandTests
             Assert.Equal("0", fields["trivyHigh"]);
             Assert.Equal("0", fields["trivyMedium"]);
             Assert.Equal("1", fields["trivyLow"]);
+
+            // Fixed monthly charges, priced with no usage file.
+            Assert.Equal("35.04", fields["monthlyFixedUsd"]);
         }
         finally
         {
@@ -776,11 +827,17 @@ public sealed class BenchmarkCommandTests
 
     private sealed class ScriptedScanner : IProcessRunner
     {
+        public List<string> Tools { get; } = [];
+
         public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
         {
-            var json = fileName == "checkov"
-                ? """{"results":{"failed_checks":[{"check_id":"CKV_AWS_62"}]}}"""
-                : """{"Results":[{"Misconfigurations":[{"Severity":"LOW","Status":"FAIL"},{"Severity":"HIGH","Status":"PASS"}]}]}""";
+            Tools.Add(fileName);
+            var json = fileName switch
+            {
+                "checkov" => """{"results":{"failed_checks":[{"check_id":"CKV_AWS_62"}]}}""",
+                "infracost" => """{"summary":{"total_monthly_cost":"35.04"}}""",
+                _ => """{"Results":[{"Misconfigurations":[{"Severity":"LOW","Status":"FAIL"},{"Severity":"HIGH","Status":"PASS"}]}]}""",
+            };
             return Task.FromResult(new ProcessResult(1, json, string.Empty));
         }
     }

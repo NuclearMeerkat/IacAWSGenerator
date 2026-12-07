@@ -23,6 +23,21 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
         return severities is null ? null : MisconfigFindings.CountTrivy(severities);
     }
 
+    /// <summary>
+    /// No usage file is passed, so this is the fixed half of the monthly cost. That is deliberate: it
+    /// needs no declared load, and it prices a resource type nobody anticipated — an invented NAT
+    /// gateway shows its real charge without an entry in any table.
+    /// </summary>
+    public async Task<decimal?> MonthlyFixedUsdAsync(string directory, CancellationToken cancellationToken)
+    {
+        var output = await RunAsync(
+            "infracost",
+            ["scan", ".", "--json", "--currency", "USD", "--no-color"],
+            directory,
+            cancellationToken).ConfigureAwait(false);
+        return output is null ? null : MonthlyCostReader.FixedUsd(output);
+    }
+
     private async Task<string?> RunAsync(string fileName, IReadOnlyList<string> arguments, string directory, CancellationToken cancellationToken)
     {
         try

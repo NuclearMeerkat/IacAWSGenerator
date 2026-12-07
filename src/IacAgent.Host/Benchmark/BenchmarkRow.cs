@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 
 using IacAgent.Core;
 
@@ -69,6 +68,7 @@ internal sealed record Combination(
         string sTrivy,
         string tGenMs,
         string tCliMs,
+        string monthlyFixedUsd,
         string sPerf,
         string sQuality,
         string efficiency,
@@ -106,6 +106,7 @@ internal sealed record Combination(
             .. Counts(trivyCounts),
             tGenMs,
             tCliMs,
+            monthlyFixedUsd,
             sPerf,
             sQuality,
             efficiency,
@@ -115,7 +116,7 @@ internal sealed record Combination(
 
     public IReadOnlyList<string> ErrorRow(string message)
     {
-        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, error: message);
+        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, string.Empty, error: message);
     }
 
     /// <summary>
@@ -166,59 +167,47 @@ internal sealed record Combination(
 /// <summary>Turns one finished run into a results.csv row.</summary>
 internal static class BenchmarkRow
 {
-    public static IReadOnlyList<string> Read(Combination combination, string runJson, (SeverityCounts? Checkov, SeverityCounts? Trivy) scores)
+    public static IReadOnlyList<string> Read(Combination combination, RunDocument document, ScanResults scores)
     {
-        try
-        {
-            var document = JsonSerializer.Deserialize(File.ReadAllText(runJson), RunJsonContext.Default.RunDocument);
-            if (document is null)
-            {
-                return combination.ErrorRow("run.json could not be read.");
-            }
+        var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
+        var source = GeneratedTerraform.Read(combination.Directory);
+        var (intentMet, missingGroups) = IntentColumns(combination.Task.Expect, source);
+        var vGate = FunctionalScore.VGate(last?.Gates, document.Resources.Count);
+        var sFunc = FunctionalScore.SFunc(vGate, FunctionalScore.SIntent(combination.Task.Expect, source));
+        var sArch = ArchitectureScore.SArch(vGate, scores.Checkov);
+        var sTrivy = ArchitectureScore.SArch(vGate, scores.Trivy);
+        var genMs = PerformanceScore.GenMs(document.Iterations);
+        var cliMs = PerformanceScore.CliMs(document.Iterations);
+        var sPerf = PerformanceScore.SPerf(genMs, cliMs);
 
-            var last = document.Iterations.Count == 0 ? null : document.Iterations[^1];
-            var source = GeneratedTerraform.Read(Path.GetDirectoryName(runJson) ?? string.Empty);
-            var (intentMet, missingGroups) = IntentColumns(combination.Task.Expect, source);
-            var vGate = FunctionalScore.VGate(last?.Gates, document.Resources.Count);
-            var sFunc = FunctionalScore.SFunc(vGate, FunctionalScore.SIntent(combination.Task.Expect, source));
-            var sArch = ArchitectureScore.SArch(vGate, scores.Checkov);
-            var sTrivy = ArchitectureScore.SArch(vGate, scores.Trivy);
-            var genMs = PerformanceScore.GenMs(document.Iterations);
-            var cliMs = PerformanceScore.CliMs(document.Iterations);
-            var sPerf = PerformanceScore.SPerf(genMs, cliMs);
-
-            // A rejected run has an outcome, not a quality. Scoring it 0 put "did not work" on the
-            // same scale as "worked badly", which makes a mean over repeats meaningless.
-            var accepted = string.Equals(document.Outcome, nameof(RunOutcome.Succeeded), StringComparison.Ordinal);
-            var quality = accepted ? QualityScore.SQuality(sFunc, sArch) : null;
-            return combination.Row(
-                document.Outcome,
-                document.Iterations.Count,
-                document.Tokens.Input,
-                document.Tokens.Output,
-                document.CostUsd?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                document.DurationMs,
-                document.Resources.Count,
-                last?.BlockingIssues ?? 0,
-                last?.AdvisoryIssues ?? 0,
-                intentMet,
-                missingGroups,
-                FunctionalScore.Format(sFunc),
-                FunctionalScore.Format(sArch),
-                FunctionalScore.Format(sTrivy),
-                genMs.ToString(CultureInfo.InvariantCulture),
-                cliMs.ToString(CultureInfo.InvariantCulture),
-                FunctionalScore.Format(sPerf),
-                FunctionalScore.Format(quality),
-                FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)),
-                scores.Checkov,
-                scores.Trivy,
+        // A rejected run has an outcome, not a quality. Scoring it 0 put "did not work" on the
+        // same scale as "worked badly", which makes a mean over repeats meaningless.
+        var accepted = string.Equals(document.Outcome, nameof(RunOutcome.Succeeded), StringComparison.Ordinal);
+        var quality = accepted ? QualityScore.SQuality(sFunc, sArch) : null;
+        return combination.Row(
+            document.Outcome,
+            document.Iterations.Count,
+            document.Tokens.Input,
+            document.Tokens.Output,
+            document.CostUsd?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            document.DurationMs,
+            document.Resources.Count,
+            last?.BlockingIssues ?? 0,
+            last?.AdvisoryIssues ?? 0,
+            intentMet,
+            missingGroups,
+            FunctionalScore.Format(sFunc),
+            FunctionalScore.Format(sArch),
+            FunctionalScore.Format(sTrivy),
+            genMs.ToString(CultureInfo.InvariantCulture),
+            cliMs.ToString(CultureInfo.InvariantCulture),
+            scores.MonthlyFixedUsd?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            FunctionalScore.Format(sPerf),
+            FunctionalScore.Format(quality),
+            FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)),
+            scores.Checkov,
+            scores.Trivy,
                 document.Error ?? string.Empty);
-        }
-        catch (JsonException)
-        {
-            return combination.ErrorRow("run.json could not be read.");
-        }
     }
 
     private static (string Met, string Missing) IntentColumns(IReadOnlyList<IntentCheck>? expect, IntentSource source)
