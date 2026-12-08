@@ -1,4 +1,5 @@
-using IacAgent.Host.Benchmark;
+﻿using IacAgent.Host.Benchmark;
+using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Tests.Benchmark;
 

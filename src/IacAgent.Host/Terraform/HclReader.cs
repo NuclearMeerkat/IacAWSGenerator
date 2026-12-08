@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Recording;
+﻿namespace IacAgent.Host.Terraform;
 
 /// <summary>
 /// Lists top-level resource and module blocks. Heredoc bodies are skipped, and <c>/*</c> inside a
@@ -6,6 +6,34 @@ namespace IacAgent.Host.Recording;
 /// </summary>
 internal static class HclReader
 {
+    /// <summary>Type prefix for a data source, so <c>data.aws_region</c> cannot collide with a resource type.</summary>
+    public const string DataPrefix = "data.";
+
+    /// <summary>Type prefix for a provider block.</summary>
+    public const string ProviderPrefix = "provider.";
+
+    /// <summary>Type of an output block.</summary>
+    public const string OutputType = "output";
+
+    /// <summary>Type of the <c>terraform</c> settings block. Its name is empty; a file may hold one.</summary>
+    public const string SettingsType = "terraform";
+
+    /// <summary>Type of a module block.</summary>
+    public const string ModuleType = "module";
+
+    /// <summary>
+    /// Reports whether a block counts towards the size of a configuration. Providers, data sources,
+    /// outputs and the settings block declare nothing that AWS charges for or that a parsimony
+    /// measure should punish; modules do, because they stand in for the resources they create.
+    /// </summary>
+    public static bool IsDeclaredResource(string type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return !type.StartsWith(ProviderPrefix, StringComparison.Ordinal)
+            && !type.StartsWith(DataPrefix, StringComparison.Ordinal)
+            && type is not (OutputType or SettingsType);
+    }
+
     public static IReadOnlyList<TerraformResource> Read(string text)
     {
         return ReadFile(text).Resources;
@@ -56,6 +84,18 @@ internal static class HclReader
                 else if (source.IsWord("variable"))
                 {
                     ReadVariable(variables);
+                }
+                else if (source.IsWord("data"))
+                {
+                    found.Add(ReadData());
+                }
+                else if (source.IsWord("output"))
+                {
+                    found.Add(ReadOutput());
+                }
+                else if (source.IsWord("terraform"))
+                {
+                    found.Add(ReadSettings());
                 }
                 else
                 {
@@ -110,6 +150,40 @@ internal static class HclReader
             source.SkipTrivia();
             var name = source.ReadQuoted();
             return new TerraformResource("module", name, ReadBody());
+        }
+
+        /// <summary>A data source, as <c>data.aws_region.current</c>.</summary>
+        private TerraformResource ReadData()
+        {
+            source.ConsumeWord("data");
+            source.SkipTrivia();
+            var type = source.ReadQuoted();
+            source.SkipTrivia();
+            var name = source.ReadQuoted();
+            return new TerraformResource(DataPrefix + type, name, ReadBody());
+        }
+
+        /// <summary>
+        /// An output. Worth reading because declaring one that already exists is a validate error, so
+        /// a run extending somebody else's configuration has to know the names that are taken.
+        /// </summary>
+        private TerraformResource ReadOutput()
+        {
+            source.ConsumeWord("output");
+            source.SkipTrivia();
+            var name = source.ReadQuoted();
+            return new TerraformResource(OutputType, name, ReadBody());
+        }
+
+        /// <summary>
+        /// The settings block: <c>required_version</c>, the provider constraints under
+        /// <c>required_providers.*</c>, and the backend under <c>backend.&lt;type&gt;.*</c>. These are
+        /// constraints on everything a run adds, not decoration.
+        /// </summary>
+        private TerraformResource ReadSettings()
+        {
+            source.ConsumeWord("terraform");
+            return new TerraformResource(SettingsType, string.Empty, ReadBody());
         }
 
         private Dictionary<string, string> ReadBody()
@@ -180,6 +254,11 @@ internal static class HclReader
                 return true;
             }
 
+            if (source.Peek == '"')
+            {
+                return TryReadLabelledBlock(attributes, key);
+            }
+
             if (source.Peek != '{')
             {
                 return true;
@@ -189,6 +268,28 @@ internal static class HclReader
             foreach (var pair in ReadAttributes())
             {
                 attributes[prefix + "." + pair.Key] = pair.Value;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A nested block carrying a label, as <c>backend "s3" { ... }</c>, stored under
+        /// <c>backend.s3.*</c>. Without this the label is dropped and the backend type is unknowable.
+        /// </summary>
+        private bool TryReadLabelledBlock(Dictionary<string, string> attributes, string key)
+        {
+            var label = source.ReadQuoted();
+            source.SkipTrivia();
+            if (source.End || source.Peek != '{')
+            {
+                return true;
+            }
+
+            attributes[key] = label;
+            foreach (var pair in ReadAttributes())
+            {
+                attributes[key + "." + label + "." + pair.Key] = pair.Value;
             }
 
             return true;

@@ -1,10 +1,12 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
 using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Redaction;
+using IacAgent.Host.Terraform;
+
 
 namespace IacAgent.Host.Recording;
 

@@ -1,6 +1,7 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using IacAgent.Host.Recording;
+using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Benchmark;
 

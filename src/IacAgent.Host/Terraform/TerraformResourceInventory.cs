@@ -1,6 +1,6 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
-namespace IacAgent.Host.Recording;
+namespace IacAgent.Host.Terraform;
 
 /// <summary>Counts top-level Terraform resource blocks. It is not an HCL parser.</summary>
 internal static class TerraformResourceInventory
@@ -37,13 +37,8 @@ internal static class TerraformResourceInventory
     public static Result Count(IEnumerable<GeneratedFile> files)
     {
         var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var resource in Read(files))
+        foreach (var resource in Read(files).Where(resource => HclReader.IsDeclaredResource(resource.Type)))
         {
-            if (resource.Type.StartsWith("provider.", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             counts[resource.Type] = counts.TryGetValue(resource.Type, out var current) ? current + 1 : 1;
         }
 

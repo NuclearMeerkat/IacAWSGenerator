@@ -1,6 +1,6 @@
-using System.Text;
+﻿using System.Text;
 
-namespace IacAgent.Host.Recording;
+namespace IacAgent.Host.Terraform;
 
 internal sealed partial class HclCursor
 {

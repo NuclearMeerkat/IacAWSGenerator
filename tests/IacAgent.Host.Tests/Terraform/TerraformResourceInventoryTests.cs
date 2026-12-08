@@ -1,7 +1,7 @@
-using IacAgent.Core;
-using IacAgent.Host.Recording;
+﻿using IacAgent.Core;
+using IacAgent.Host.Terraform;
 
-namespace IacAgent.Host.Tests.Recording;
+namespace IacAgent.Host.Tests.Terraform;
 
 public sealed class TerraformResourceInventoryTests
 {
@@ -32,8 +32,14 @@ public sealed class TerraformResourceInventoryTests
         Assert.False(inventory.Types.ContainsKey("aws_ami"));
     }
 
+    /// <summary>
+    /// The line feeds <c>AgentContext.OtherFiles</c>, whose whole purpose is "use these names, do not
+    /// recreate them". A data source belongs there for the same reason a resource does: declaring a
+    /// second one is duplicated work at best. It was absent only because the reader could not see
+    /// <c>data</c> blocks.
+    /// </summary>
     [Fact]
-    public void Describe_ListsResourceNamesAndSkipsComments()
+    public void Describe_ListsResourcesAndDataSourcesAndSkipsComments()
     {
         var file = new GeneratedFile("variables.tf", """
             resource "aws_s3_bucket" "data" {}
@@ -42,7 +48,9 @@ public sealed class TerraformResourceInventoryTests
             resource "aws_iam_role" "reader" {}
             """);
 
-        Assert.Equal("variables.tf: aws_s3_bucket.data, aws_iam_role.reader", TerraformResourceInventory.Describe(file));
+        Assert.Equal(
+            "variables.tf: aws_s3_bucket.data, data.aws_ami.ubuntu, aws_iam_role.reader",
+            TerraformResourceInventory.Describe(file));
         Assert.Equal("lambda.py", TerraformResourceInventory.Describe(new GeneratedFile("lambda.py", "resource \"aws_s3_bucket\" \"ignored\" {}")));
     }
 

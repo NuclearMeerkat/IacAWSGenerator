@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Recording;
+﻿namespace IacAgent.Host.Terraform;
 
 /// <summary>Replaces <c>local</c> and <c>var</c> references with the literal they name. Other references stay.</summary>
 internal static class LiteralBinding

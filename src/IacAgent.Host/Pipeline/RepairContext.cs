@@ -1,6 +1,8 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
+using IacAgent.Host.Terraform;
+
 
 namespace IacAgent.Host.Pipeline;
 

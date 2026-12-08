@@ -1,6 +1,6 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Benchmark;
-using IacAgent.Host.Recording;
+using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Tests.Benchmark;
 

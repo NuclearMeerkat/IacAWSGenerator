@@ -1,9 +1,11 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Doctor;
 using IacAgent.Host.Recording;
+using IacAgent.Host.Terraform;
 
 using Microsoft.Extensions.Logging;
+
 
 namespace IacAgent.Host.Pipeline;
 

@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Recording;
+﻿namespace IacAgent.Host.Terraform;
 
 /// <summary>Walks HCL outside of strings and heredocs. The text helpers live beside it.</summary>
 internal sealed partial class HclCursor(string text)
