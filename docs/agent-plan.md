@@ -614,11 +614,16 @@ Each step is independently shippable and leaves the tool working.
      change that alters the agents. Step 1 writes `context/` only; the run archive moves later, on
      its own, where the breakage is visible.
 2. **`init` and the inventory** — section 6: move the HCL reader out of `Recording/`, add `data`,
-   `output` and `terraform` block support, build `ExistingConfiguration`, write `inventory.json`,
-   wire the auto-init path in `generate`. Both analyse and edit depend on this.
+   `output`, `variable` and `terraform` block support, build `ExistingConfiguration`, write
+   `project.json`. Both analyse and edit depend on this. **Done 9 December**, with one deviation:
+   - The auto-init path in `generate` moved to step 3. Enabling brownfield generate before the
+     protections exist would advertise a capability that loses data: a run publishes through
+     `RunWorkspace.Publish`, which copies the new files over the old, so a model writing `main.tf`
+     silently overwrites a hand-written `main.tf`. Reading the directory and protecting it belong
+     in the same change.
 3. **The ownership model** — section 6: the frozen pre-existing snapshot, the three categories,
-   blocking issues scoped to owned files, merge instead of replace, backend overridden to local.
-   This is what makes editing safe.
+   blocking issues scoped to owned files, merge instead of replace, backend overridden to local,
+   and the auto-init path in `generate` with its confirmation. This is what makes editing safe.
 4. **`analyse`** — section 6: a profile with no developer. Nearly free once 1 and 2 exist, and the
    only capability here that cannot go wrong.
 5. **Orchestrator review between iterations** — section 4, with the host-side triggers and caps.
