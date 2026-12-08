@@ -17,6 +17,26 @@ public sealed class DeveloperAgentTests
         Assert.Contains("filebase64sha256", client.LastSystem, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The prompt used to describe a hello API as "an HTTP API, one Lambda, its log group, and a
+    /// small IAM role" — a leftover from the first benchmark task. It instructed the model to add a
+    /// log group no prompt asked for, which is the behaviour the benchmark counts as
+    /// over-engineering, so the suite was scoring models for obeying their own instructions.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_SystemPrompt_NamesNoResourceToAddBeyondTheRequirements()
+    {
+        var client = new ScriptedChatClient("""{"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        await developer.RunAsync(new AgentContext("hello", true, """{"summary":"api"}"""), CancellationToken.None);
+
+        Assert.DoesNotContain("log group", client.LastSystem!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hello API", client.LastSystem, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Create only the resources the requirements name", client.LastSystem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RunAsync_InvalidJsonThenRepaired_ReturnsFiles()
     {

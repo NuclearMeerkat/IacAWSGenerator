@@ -17,6 +17,21 @@ public sealed class SoloDeveloperAgentTests
         Assert.Contains("filebase64sha256", client.LastSystem, StringComparison.Ordinal);
     }
 
+    /// <summary>Solo carried the same hello-task leftover as the developer prompt. See DeveloperAgentTests.</summary>
+    [Fact]
+    public async Task RunAsync_SystemPrompt_NamesNoResourceToAddBeyondThePrompt()
+    {
+        var client = new ScriptedChatClient("""{"assumptions":["region"],"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var solo = scope.Profile("solo").Agents.Single(agent => agent.Name == "solo-developer");
+
+        await solo.RunAsync(new AgentContext("hello", true), CancellationToken.None);
+
+        Assert.DoesNotContain("log group", client.LastSystem!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hello API", client.LastSystem, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Create only the resources the prompt names", client.LastSystem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RunAsync_FilesJson_ReturnsTheFileAndAssumptions()
     {

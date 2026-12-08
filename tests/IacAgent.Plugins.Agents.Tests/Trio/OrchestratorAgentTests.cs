@@ -8,6 +8,22 @@ public sealed class OrchestratorAgentTests
 
     private const string Revised = """{"assumptions":["page numbers"],"questions":[],"advice":"","needsHuman":false,"requirements":{"summary":"page-number"}}""";
 
+    /// <summary>
+    /// The reply schema in the prompt used to show a real region, <c>eu-central-1</c>, as the example
+    /// value. The prompt is in context on every call, including the single auto-approve call a
+    /// benchmark makes, so a concrete default there competes with the region the task asks for.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_SystemPrompt_ShowsNoConcreteRegionInTheReplySchema()
+    {
+        var client = new ScriptedChatClient(Asking);
+        await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.Contains("\"region\"", client.LastSystem!, StringComparison.Ordinal);
+        Assert.DoesNotContain("eu-central-1", client.LastSystem, StringComparison.Ordinal);
+        Assert.DoesNotContain("eu-west-1", client.LastSystem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RunAsync_AutoApprove_MakesOneCallAndAsksNothing()
     {

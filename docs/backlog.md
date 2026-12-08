@@ -37,6 +37,8 @@ in the middle of one.
 
 ### A2. The developer prompts instruct the over-engineering the benchmark counts as a defect
 
+**Resolved 8 December.** Both prompts now read "Create only the resources the requirements name. Add nothing they leave out, even when it is common practice." The minimality rule stays, because `AGENTS.md` section 1 counts over-engineering against a design; what went is the sentence that named a specific resource to add. Kept here for the record because the parsimony metric and E1 refer to it.
+
 `Prompts/Developer.md` and `Prompts/Solo.md` both say: "A hello API is an HTTP API, one Lambda, its
 log group, and a small IAM role." That sentence is a leftover from the hello-lambda task and tells the
 model to add a CloudWatch log group. In the 7 December run trio and full each wrote two
@@ -161,9 +163,10 @@ perspective before anything blocks.
 
 ## C. Smaller prompt defects
 
-- **C1.** `Prompts/Orchestrator.md` hard-codes `"region":"eu-central-1"` in its output example while
-  the task asks for eu-west-1. It did not bite in the 7 December run, but an example value that
-  contradicts the task is a trap. Use a placeholder.
+- **C1.** ~~`Prompts/Orchestrator.md` hard-codes a real region in its output example.~~ **Resolved
+  8 December:** the schema now shows `"region":"<aws region>"`. Two dialogue examples that named
+  Lambda design choices went at the same time, because the prompt is in context on every call,
+  including the single auto-approve call a benchmark makes.
 - **C2.** No provider-version floor anywhere. Models pin `~> 4.0` and `4.54.0`, which is what broke
   solo on 6 December. A rule naming a modern baseline removes that failure class and leaks no task
   answers.
