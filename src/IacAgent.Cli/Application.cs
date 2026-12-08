@@ -6,6 +6,7 @@ using IacAgent.Core;
 using IacAgent.Host;
 using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
+using IacAgent.Host.Init;
 using IacAgent.Host.Pipeline;
 using IacAgent.Host.Redaction;
 using IacAgent.Host.Review;
@@ -30,7 +31,7 @@ public static class Application
     /// <summary>Parses arguments and runs doctor or generate.</summary>
     public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
-        var root = CliCommands.Create(GenerateAsync, DoctorAsync, ReviewAsync, BenchAsync);
+        var root = CliCommands.Create(GenerateAsync, DoctorAsync, ReviewAsync, BenchAsync, InitAsync);
         var parsed = root.Parse(args);
         if (parsed.Errors.Count > 0)
         {
@@ -81,6 +82,30 @@ public static class Application
             cancellationToken).ConfigureAwait(false);
         GenerateConsole.Write(result.Outcome, result.OutputDirectory);
         return ExitCodes.For(result.Outcome);
+    }
+
+    /// <summary>
+    /// Reads the project and writes <c>.iacagent</c>. No model, no service container, no API key:
+    /// understanding what is already there has to be cheap enough to do before deciding anything.
+    /// </summary>
+    private static async Task<int> InitAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    {
+        var (directory, reset, autoApprove) = CliCommands.ReadInit(parseResult);
+        var command = new InitCommand(new ConsoleUserInteraction(), RedactionRules());
+        var report = await command.RunAsync(directory, reset, autoApprove, cancellationToken).ConfigureAwait(false);
+        InitConsole.Write(report);
+        return report.Cancelled ? ExitCodes.ConfigError : ExitCodes.Success;
+    }
+
+    private static IReadOnlyList<IRedactionRule> RedactionRules()
+    {
+        return
+        [
+            new AwsAccessKeyRedactionRule(),
+            new OpenRouterKeyRedactionRule(),
+            new AssignedSecretRedactionRule(),
+            new JsonSecretRedactionRule(),
+        ];
     }
 
     private static async Task<int> DoctorAsync(ParseResult parseResult, CancellationToken cancellationToken)

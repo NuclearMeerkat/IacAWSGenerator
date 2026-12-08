@@ -10,14 +10,25 @@ internal static class CliCommands
         Func<ParseResult, CancellationToken, Task<int>> generate,
         Func<ParseResult, CancellationToken, Task<int>> doctor,
         Func<ParseResult, CancellationToken, Task<int>> review,
-        Func<ParseResult, CancellationToken, Task<int>> bench)
+        Func<ParseResult, CancellationToken, Task<int>> bench,
+        Func<ParseResult, CancellationToken, Task<int>> init)
     {
         var root = new RootCommand("Generate AWS Terraform from a prompt. Agents propose code. Gates accept it.");
         root.Subcommands.Add(CreateGenerate(generate));
+        root.Subcommands.Add(CreateInit(init));
         root.Subcommands.Add(CreateDoctor(doctor));
         root.Subcommands.Add(CreateReview(review));
         root.Subcommands.Add(CreateBench(bench));
         return root;
+    }
+
+    public static (string Directory, bool Reset, bool AutoApprove) ReadInit(ParseResult parseResult)
+    {
+        var command = (Command)parseResult.CommandResult.Command;
+        return (
+            ReadString(parseResult, Find<string>(command, "--out")) ?? ".",
+            ReadBool(parseResult, Find<bool>(command, "--reset")) ?? false,
+            ReadBool(parseResult, Find<bool>(command, "--auto-approve")) ?? false);
     }
 
     public static SettingsOverlay ReadGenerate(ParseResult parseResult)
@@ -100,6 +111,16 @@ internal static class CliCommands
         command.Options.Add(new Option<bool>("--auto-approve") { Description = "Skip interactive questions." });
         command.Options.Add(new Option<bool>("--verbose") { Description = "Write debug logs." });
         command.SetAction((parseResult, cancellationToken) => generate(parseResult, cancellationToken));
+        return command;
+    }
+
+    private static Command CreateInit(Func<ParseResult, CancellationToken, Task<int>> init)
+    {
+        var command = new Command("init", "Read the Terraform already in a directory and prepare .iacagent. Changes nothing.");
+        command.Options.Add(new Option<string>("--out") { Description = "Directory to prepare. Defaults to the current one." });
+        command.Options.Add(new Option<bool>("--reset") { Description = "Discard the recorded choices as well as the cached inventory." });
+        command.Options.Add(new Option<bool>("--auto-approve") { Description = "Take the first project found instead of asking." });
+        command.SetAction((parseResult, cancellationToken) => init(parseResult, cancellationToken));
         return command;
     }
 

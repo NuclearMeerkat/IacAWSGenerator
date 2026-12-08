@@ -1,4 +1,7 @@
+﻿using System.Text.Json;
+
 using IacAgent.Core;
+using IacAgent.Host.Init;
 using IacAgent.Host.Redaction;
 
 namespace IacAgent.Host.Pipeline;
@@ -11,7 +14,7 @@ namespace IacAgent.Host.Pipeline;
 /// </summary>
 internal sealed class ContextStore
 {
-    private const string Directory = ".iacagent";
+    private const string FolderName = ".iacagent";
     private const string Readme = """
         # .iacagent
 
@@ -20,8 +23,13 @@ internal sealed class ContextStore
 
         | File | Kind | If you delete it |
         |---|---|---|
+        | `context/project.json` | mixed | the root module you chose is lost; the rest is re-read |
         | `context/requirements.json` | declared | the current reading of your request is lost |
         | `context/decisions.md` | declared | the tool will re-ask what you already answered |
+
+        `project.json` is mostly a cache of reading your `.tf` files, refreshed whenever they change.
+        The one part that is not is the root module: if this path holds more than one Terraform
+        project, it remembers which one you chose. `iacagent init --reset` discards that too.
 
         `requirements.json` is what the orchestrator understood your request to mean, and the brief
         every other agent works from. Read it when the output is not what you expected: the gap is
@@ -49,7 +57,7 @@ internal sealed class ContextStore
     public static ContextStore For(string outputDirectory, IReadOnlyList<IRedactionRule> rules)
     {
         ArgumentNullException.ThrowIfNull(outputDirectory);
-        return new ContextStore(Path.Combine(Path.GetFullPath(outputDirectory), Directory), new Redactor(rules));
+        return new ContextStore(Path.Combine(Path.GetFullPath(outputDirectory), FolderName), new Redactor(rules));
     }
 
     /// <summary>Writes the requirements and appends the decisions, creating the store if needed.</summary>
@@ -65,7 +73,7 @@ internal sealed class ContextStore
     {
         ArgumentNullException.ThrowIfNull(assumptions);
         var context = Path.Combine(Root, "context");
-        System.IO.Directory.CreateDirectory(context);
+        Directory.CreateDirectory(context);
         await WriteIfMissingAsync(Path.Combine(Root, "README.md"), Readme, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(requirementsJson))
         {
@@ -82,6 +90,56 @@ internal sealed class ContextStore
                 Entry(runId, assumptions),
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Writes <c>project.json</c>, keeping the root module the user already chose.</summary>
+    /// <remarks>
+    /// The derived parts are refreshed freely; the root module is declared state, so re-running
+    /// <c>init</c> must not silently move the project to a different environment. Only
+    /// <paramref name="reset"/> discards it, because people delete a directory to "start fresh" and
+    /// should not lose a decision that way.
+    /// </remarks>
+    public async Task WriteProjectAsync(ProjectDocument document, bool reset, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var path = ContextPath("project.json");
+        var kept = reset ? null : await ReadProjectAsync(cancellationToken).ConfigureAwait(false);
+        var merged = kept is null ? document : document with { RootModule = kept.RootModule };
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await WriteIfMissingAsync(Path.Combine(Root, "README.md"), Readme, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(
+            path,
+            JsonSerializer.Serialize(merged, ProjectJson.TypeInfo),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads <c>project.json</c>, or null when it is absent or unreadable.</summary>
+    public async Task<ProjectDocument?> ReadProjectAsync(CancellationToken cancellationToken)
+    {
+        var path = ContextPath("project.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize(text, ProjectJson.TypeInfo);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private string ContextPath(string name)
+    {
+        return Path.Combine(Root, "context", name);
     }
 
     private string Entry(string runId, IReadOnlyList<string> assumptions)

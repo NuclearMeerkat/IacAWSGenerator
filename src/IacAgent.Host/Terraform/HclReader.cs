@@ -15,6 +15,9 @@ internal static class HclReader
     /// <summary>Type of an output block.</summary>
     public const string OutputType = "output";
 
+    /// <summary>Type of a variable block.</summary>
+    public const string VariableType = "variable";
+
     /// <summary>Type of the <c>terraform</c> settings block. Its name is empty; a file may hold one.</summary>
     public const string SettingsType = "terraform";
 
@@ -31,7 +34,7 @@ internal static class HclReader
         ArgumentNullException.ThrowIfNull(type);
         return !type.StartsWith(ProviderPrefix, StringComparison.Ordinal)
             && !type.StartsWith(DataPrefix, StringComparison.Ordinal)
-            && type is not (OutputType or SettingsType);
+            && type is not (OutputType or VariableType or SettingsType);
     }
 
     public static IReadOnlyList<TerraformResource> Read(string text)
@@ -83,7 +86,7 @@ internal static class HclReader
                 }
                 else if (source.IsWord("variable"))
                 {
-                    ReadVariable(variables);
+                    found.Add(ReadVariable(variables));
                 }
                 else if (source.IsWord("data"))
                 {
@@ -123,15 +126,24 @@ internal static class HclReader
             }
         }
 
-        private void ReadVariable(Dictionary<string, string> variables)
+        /// <summary>
+        /// A variable, and its default when that default is a literal. Both matter and for different
+        /// reasons: the literal lets an intent check resolve <c>var.x</c>, while the name alone is
+        /// what new code has to reuse rather than redeclare — and a variable with no default is
+        /// exactly the kind that must be reused, so it cannot be recorded by its default only.
+        /// </summary>
+        private TerraformResource ReadVariable(Dictionary<string, string> variables)
         {
             source.ConsumeWord("variable");
             source.SkipTrivia();
             var name = source.ReadQuoted();
-            if (ReadBody().TryGetValue("default", out var value))
+            var body = ReadBody();
+            if (body.TryGetValue("default", out var value))
             {
                 variables[name] = value;
             }
+
+            return new TerraformResource(VariableType, name, body);
         }
 
         private TerraformResource ReadResource()
