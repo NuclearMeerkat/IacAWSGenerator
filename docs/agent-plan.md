@@ -553,6 +553,112 @@ Mechanics:
 
 ---
 
+## 7A. The checkers as tools
+
+*Step 5a — before the orchestrator review, because a developer that can check its own draft changes
+what the re-planner sees.*
+
+The same binaries the gates run, also offered to agents as functions they can call while drafting.
+`Microsoft.Extensions.AI` 10.11.0 is already referenced, so this is `AIFunctionFactory.Create`,
+`ChatOptions.Tools` and `.UseFunctionInvocation()` — no new dependency.
+
+**Tools do not replace the gates, and the gates do not become optional.** A gate gives a verdict and
+decides acceptance; a tool answers a question and decides nothing. Three things follow that the gates
+structurally cannot do: check before submitting rather than after, answer a targeted question about
+one file or one attribute, and answer a question about something that is not a gate at all. If the
+tools work the gates pass on the first run and become a receipt rather than a feedback loop — which
+is the point, and it is what keeps `V`, reproducibility and `--budget` intact.
+
+### The six tools
+
+| Tool | What it answers | Notes |
+|---|---|---|
+| `validate()` | does this draft parse and resolve | no arguments; the current draft |
+| `resource_schema(type, attribute)` | is this argument supported at this provider version | **host-parsed**, see below |
+| `scan_security()` | what would Checkov say about this draft | advisory; scanner set depends on the role |
+| `read_project_file(path)` | what is actually in this existing file | path checked against the frozen snapshot |
+| `estimate_cost()` | what does this cost a month at the declared load | one call per run; see the hazard below |
+| `plan()` | would this change destroy anything | **not a tool** — see below |
+
+`resource_schema` is the highest-value one, because it closes both observed systematic failures:
+`tags` on `aws_api_gateway_deployment` under a pinned provider 4.x (6 December, solo) and
+`filebase64sha256` on a zip nothing creates (4 December, all profiles). No prompt rule can carry the
+AWS provider schema; a lookup can. The catch is that the raw schema is tens of megabytes of JSON, so
+the tool must be a host-parsed *query* returning three lines — `"not supported; added in 5.0"` — and
+never the document.
+
+`plan()` is deliberately not a tool. Destroy detection is an acceptance question, needed on a
+schedule rather than on demand, so the host runs it and puts the result in the orchestrator's review
+context. A tool would let an agent decide when safety gets checked.
+
+### Who gets what
+
+Three of the six are meaningless before any Terraform exists, so the split is mostly decided by where
+an agent sits in the pipeline rather than by preference. The rule for the rest: **an agent gets a tool
+when the answer can change what that agent outputs.** Anything else is tokens.
+
+| | Orchestrator | Architect | Developer | Security | FinOps |
+|---|---|---|---|---|---|
+| | *briefs, re-plans* | *pre-write* | *the only writer* | *advisory* | *advisory* |
+| `validate()` | – | – | **yes** | – | – |
+| `resource_schema()` | yes | – | **yes** | **yes** | – |
+| `scan_security()` | – | – | yes, Checkov only | yes, **plus Trivy** | – |
+| `read_project_file()` | yes | yes | **yes** | – | yes |
+| `estimate_cost()` | – | – | – | – | **yes** |
+
+Why each of the less obvious ones:
+
+- **Orchestrator gets `resource_schema`** so it can ask a grounded question instead of a speculative
+  one. Decision 5 says a provider-pin conflict goes to the user; without a schema lookup it cannot
+  know a conflict exists.
+- **Orchestrator and Architect get `read_project_file`** because a brief for an existing project needs
+  the content, not just the inventory's list of names: "extend this" and "replace this" are different
+  briefs and the names alone do not separate them.
+- **Developer does not get `estimate_cost`.** Cost is not its decision, and Infracost hit the 180-second
+  timeout in seven of eight invocations on 7 December. The slow tool belongs to the agent that runs
+  once after generation, not to the one inside the repair loop.
+- **Security gets `resource_schema`** because its standing rule is to prefer an attribute fix and never
+  propose a new resource type to silence a check. Without a schema lookup it is guessing which of the
+  two a finding needs.
+- **Security is the only agent given Trivy.** It is advisory and cannot write; its one lever is
+  `RequestsRevision`. So Trivy reaches the developer only as the reviewer's prose, filtered through a
+  prompt that states Trivy's known miscalibration — the access-block family reporting one missing
+  resource as four HIGH findings, and the CMK checks demanding what `baseline` leaves advisory. This
+  **degrades the held-out signal rather than preserving it**, so the section 10 decision still has to
+  be made; it degrades it less than a raw feed to the writer would.
+
+`solo` gets the developer column, so the tools dimension stays comparable across profiles.
+
+### Three host-side requirements
+
+Not prompt rules. R4 applies: a limit the model can ignore is not a limit.
+
+1. **No tool takes a free path or a shell string.** The host implements every tool and supplies the
+   workspace itself. `read_project_file` validates its argument against the frozen snapshot's file
+   list, so the model cannot name a file outside the project. R2 holds: the agent still never touches
+   the filesystem, it asks the host to.
+2. **Call caps per iteration, counted into the budget.** Indicative: `validate` 3,
+   `resource_schema` 10, `scan_security` 2, `read_project_file` 5, `estimate_cost` 1 per *run*. Plus a
+   wall-clock ceiling, because an agent free to loop on a 180-second tool will spend the run on it.
+   Tool calls count towards `LoopPolicy.MaxTotalTokens` rather than being billed outside it.
+3. **Record whether tool calling actually worked.** Support varies by model on OpenRouter, and the
+   suite sweeps models. A model with weak function calling would silently use no tools and the row
+   would read as a worse architecture rather than a missing capability. Needs a `doctor` check and a
+   per-run flag in `run.json`.
+
+### Why this may be the better experiment
+
+`tools: [off, on]` is one variable in the same suite, measured by columns that already exist:
+`iterations` should fall toward 1, `inputTokens` should fall as whole-file resends stop, `tCliMs`
+should rise as local tool runs replace them, and `e` carries the trade-off in one number.
+
+The between-profile spread on `sQuality` was 0.90 against within-profile noise reaching 2.70 — too
+small to see. A change that collapses median iterations from three to one is not a 0.90 effect. It is
+worth stating plainly that this may be the strongest result available here, and that it is one
+variable rather than three confounded ones.
+
+---
+
 ## 8. The usage profile
 
 *Step 7 — not in the spine, but the first thing after it.*
@@ -629,6 +735,10 @@ Each step is independently shippable and leaves the tool working.
 5. **Orchestrator review between iterations** — section 4, with the host-side triggers and caps.
    The multi-agent claim lives or dies here: it is the first mechanism a profile with an orchestrator
    has that `solo` structurally cannot have.
+5a. **The checkers as tools** — section 7A. Before step 5, because a developer that can check its own
+   draft changes what the re-planner has to react to. Start with `validate()` and
+   `resource_schema()`: between them they close both observed systematic failures, and they are the
+   two cheapest to build.
 6. **Destroy detection** — `terraform plan -refresh=false` against an existing local state file, as
    an advisory check first and a gate once it is trusted. Promoted into the spine because without it
    "supports existing infrastructure" cannot be said honestly.
@@ -676,6 +786,9 @@ Recorded here so it is a decision rather than a surprise.
 - **Steps 2, 3, 4 and 6 are invisible to the current suite entirely**, because every benchmark task
   starts from an empty directory. Brownfield and analyse capabilities need suite tasks that begin
   with existing `.tf` files before the table can say anything about them at all.
+- **Step 5a adds `tools: [off, on]` as a suite dimension**, in the same shape as
+  `security: ["baseline","strict"]`. Cheap to add once the tools exist, and it doubles the run count
+  rather than confounding anything — which is the opposite of how the profile comparison behaves.
 - None of it is measurable on `hello-suite`: between-profile spread on `sQuality` was 0.90 against
   within-profile noise up to 2.70, and `sIntent` is at its ceiling. Harder tasks — and brownfield
   tasks, which this plan makes possible — are a prerequisite for the table to referee any of this.
@@ -738,6 +851,21 @@ run did not create.
     existing `terraform.tfstate`. No AWS credentials in the spine; reading the live account stays
     behind an explicit flag, later.
 17. Six-step spine first (section 9), everything else after.
+
+**Tools** (section 7A, decided 9 December)
+
+18. The checkers are offered to agents as tools **and** kept as gates. Tools answer questions and
+    decide nothing; the gates decide acceptance and stay fixed. Replacing the gates with strict rules
+    in agent personas was considered and rejected: on 4 December a prompt rule was itself the cause of
+    a failure in every profile, and on 6 December a prompt rule was *obeyed* and the output still
+    failed, so a persona cannot be the acceptance test.
+19. Tool grants are static per role, declared in the profile. The orchestrator decides what to ask an
+    agent for, not what that agent is capable of — a routing mistake by a model is silent, and for the
+    experiment the capability set has to be constant across runs.
+20. `plan()` is host-run on a schedule, not an agent tool: an agent must not decide when safety gets
+    checked.
+21. Trivy goes to the security reviewer only, never to the developer. It is the weakest leak of the
+    held-out scanner, not the absence of one.
 
 ### Still open
 
