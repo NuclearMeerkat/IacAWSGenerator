@@ -29,6 +29,9 @@ internal sealed class SecurityReviewerAgent(IModelRouter router, IEnumerable<IRe
         }
 
         var builder = new StringBuilder();
+        TaskText.Append(builder, context);
+        builder.AppendLine();
+        builder.AppendLine("Advisory findings:");
         foreach (var issue in findings)
         {
             builder.Append(issue.File).Append(':').Append(issue.Line).Append(' ').Append(issue.RuleId).Append(": ").AppendLine(issue.Message);

@@ -17,11 +17,10 @@ internal class AdviceAgent(IModelRouter router, IEnumerable<IRedactionRule> rule
     public async Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var user = string.IsNullOrWhiteSpace(context.RequirementsJson) ? context.Prompt : context.RequirementsJson;
         var (text, tokens) = await ChatText.CompleteAsync(
             ChatCall.For(router, tier),
             _prompt,
-            user,
+            TaskText.Describe(context),
             rules,
             cancellationToken).ConfigureAwait(false);
         return new AgentResult([], Review: text.Trim(), Tokens: tokens);

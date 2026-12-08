@@ -1,6 +1,15 @@
 namespace IacAgent.Core;
 
 /// <summary>What an agent decided during one invocation.</summary>
+/// <param name="Assumptions">
+/// Choices the agent made for itself. An agent that cannot decide something does not stop and wait:
+/// it chooses, declares it here, and the orchestrator decides at the top of the next iteration
+/// whether anything declared needs a person.
+/// </param>
+/// <param name="RequestsRevision">
+/// Set by a reviewer asking for one more developer pass. A reviewer has this one lever and no other:
+/// it can never accept a run, skip a gate, or downgrade a blocking finding.
+/// </param>
 public sealed record AgentResult(
     IReadOnlyList<string> Assumptions,
     string? RequirementsJson = null,
@@ -9,4 +18,5 @@ public sealed record AgentResult(
     TokenCount? Tokens = null,
     bool Failed = false,
     string? FailureMessage = null,
-    bool NeedsHuman = false);
+    bool NeedsHuman = false,
+    bool RequestsRevision = false);

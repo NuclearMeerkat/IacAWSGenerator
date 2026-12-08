@@ -113,8 +113,7 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
     private static string BuildFollowUpPrompt(AgentContext context, IReadOnlyList<Exchange> conversation, bool finalRound)
     {
         var builder = new StringBuilder();
-        builder.Append("Auto-approve: ").Append(context.AutoApprove).AppendLine().AppendLine();
-        builder.AppendLine(context.Prompt);
+        TaskText.Append(builder, context);
         if (conversation.Count > 0)
         {
             builder.AppendLine().AppendLine("Conversation so far:");

@@ -87,7 +87,45 @@ public sealed class PipelineRunner
         }
 
         await RecordToolVersionsAsync(recorder, cancellationToken).ConfigureAwait(false);
+        var store = ContextStore.For(outputDirectory, _rules);
+        var assumptions = new List<string>();
+        string? understood = null;
+        try
+        {
+            return await StagesAsync(request, profile, workspace, outputDirectory, recorder, assumptions, result => understood = result, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await WriteContextAsync(store, recorder.RunId, understood, assumptions).ConfigureAwait(false);
+        }
+    }
 
+    private async Task WriteContextAsync(ContextStore store, string runId, string? requirements, IReadOnlyList<string> assumptions)
+    {
+        try
+        {
+            await store.WriteAsync(runId, requirements, assumptions, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (IOException exception)
+        {
+            _logger.LogWarning(exception, "Could not write {Directory}.", store.Root);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            _logger.LogWarning(exception, "Could not write {Directory}.", store.Root);
+        }
+    }
+
+    private async Task<PipelineResult> StagesAsync(
+        GenerateRequest request,
+        PipelineProfile profile,
+        string workspace,
+        string outputDirectory,
+        RunRecorder recorder,
+        List<string> assumptions,
+        Action<string?> understood,
+        CancellationToken cancellationToken)
+    {
         var loop = EffectiveLoop(request, profile);
         var provider = string.IsNullOrWhiteSpace(request.Endpoint) ? "openrouter" : "local";
         _logger.LogInformation(
@@ -96,8 +134,9 @@ public sealed class PipelineRunner
             provider,
             loop.MaxRepairIterations);
 
-        var assumptions = new List<string>();
-        var opening = await RunOrchestratorsAsync(profile, request, assumptions, cancellationToken).ConfigureAwait(false);
+        var stage = new OpeningStage(_logger);
+        var opening = await stage.RunOrchestratorsAsync(profile, request, assumptions, cancellationToken).ConfigureAwait(false);
+        understood(opening.Requirements);
         if (opening.Kind == OpeningKind.NeedsHuman)
         {
             recorder.RecordIteration(new IterationRecord(1, [], opening.Tokens));
@@ -112,7 +151,7 @@ public sealed class PipelineRunner
             return await StopOpeningAsync(workspace, outputDirectory, assumptions, recorder, opening, cancellationToken).ConfigureAwait(false);
         }
 
-        var advised = await RunAdvisorsAsync(profile, request, opening.Requirements, assumptions, opening.Tokens, cancellationToken).ConfigureAwait(false);
+        var advised = await stage.RunAdvisorsAsync(profile, request, opening.Requirements, assumptions, opening.Tokens, cancellationToken).ConfigureAwait(false);
         var repair = await new RepairLoop(_gates, _logger, _rules).RunAsync(
             profile,
             request,
@@ -170,67 +209,6 @@ public sealed class PipelineRunner
         return string.IsNullOrWhiteSpace(line) ? exception.GetType().Name : line.Trim();
     }
 
-    private async Task<Opening> RunOrchestratorsAsync(
-        PipelineProfile profile,
-        GenerateRequest request,
-        List<string> assumptions,
-        CancellationToken cancellationToken)
-    {
-        string? requirements = null;
-        var tokens = new TokenCount(0, 0);
-        foreach (var agent in profile.Agents.Where(agent => agent.Role == AgentRole.Orchestrator))
-        {
-            _logger.LogInformation("Running agent {Agent}.", agent.Name);
-            var result = await agent.RunAsync(new AgentContext(request.Prompt, request.AutoApprove), cancellationToken).ConfigureAwait(false);
-            assumptions.AddRange(result.Assumptions);
-            tokens = Add(tokens, result.Tokens);
-            if (result.Failed)
-            {
-                assumptions.Add(result.FailureMessage ?? "The orchestrator failed.");
-                return new Opening(requirements, tokens, OpeningKind.Failed, result.FailureMessage);
-            }
-
-            if (result.NeedsHuman)
-            {
-                return new Opening(requirements, tokens, OpeningKind.NeedsHuman, result.FailureMessage);
-            }
-
-            if (!string.IsNullOrWhiteSpace(result.RequirementsJson))
-            {
-                requirements = result.RequirementsJson;
-            }
-        }
-
-        return new Opening(requirements, tokens, OpeningKind.Continue, null);
-    }
-
-    private async Task<(string? Requirements, string? DesignNotes, TokenCount Tokens)> RunAdvisorsAsync(
-        PipelineProfile profile,
-        GenerateRequest request,
-        string? requirements,
-        List<string> assumptions,
-        TokenCount tokens,
-        CancellationToken cancellationToken)
-    {
-        var notes = new List<string>();
-        foreach (var agent in profile.Agents.Where(agent => agent.Role == AgentRole.Advisor))
-        {
-            _logger.LogInformation("Running agent {Agent}.", agent.Name);
-            var result = await agent.RunAsync(
-                new AgentContext(request.Prompt, request.AutoApprove, requirements),
-                cancellationToken).ConfigureAwait(false);
-            assumptions.AddRange(result.Assumptions);
-            tokens = Add(tokens, result.Tokens);
-            if (!string.IsNullOrWhiteSpace(result.Review))
-            {
-                notes.Add(result.Review.Trim());
-            }
-        }
-
-        var designNotes = notes.Count == 0 ? null : string.Join("\n\n", notes);
-        return (requirements, designNotes, tokens);
-    }
-
     private static LoopPolicy EffectiveLoop(GenerateRequest request, PipelineProfile profile)
     {
         return new LoopPolicy(
@@ -258,15 +236,6 @@ public sealed class PipelineRunner
         _logger.LogInformation("Run finished with {Outcome}.", RunOutcome.GateFailed);
         return new PipelineResult(RunOutcome.GateFailed, outputDirectory);
     }
-
-    private enum OpeningKind
-    {
-        Continue,
-        NeedsHuman,
-        Failed,
-    }
-
-    private sealed record Opening(string? Requirements, TokenCount Tokens, OpeningKind Kind, string? FailureMessage);
 
     private void PublishWorkspace(string workspace, string outputDirectory, bool verbose, Exception? thrown)
     {

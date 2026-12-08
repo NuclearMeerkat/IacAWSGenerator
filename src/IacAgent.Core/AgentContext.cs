@@ -1,6 +1,21 @@
 namespace IacAgent.Core;
 
-/// <summary>Input for one agent invocation. Design notes are advisor text, separate from the requirements. On a repair, other files name resources whose content is not included.</summary>
+/// <summary>
+/// Everything one agent is given for one invocation. The host fills it; an agent never reaches for
+/// anything itself, which is what keeps every byte sent to a model inside the redaction rules.
+/// </summary>
+/// <param name="Prompt">The user's own words. Always present, for every agent.</param>
+/// <param name="AutoApprove">True when nothing this run records can reach a person.</param>
+/// <param name="RequirementsJson">The orchestrator's reading of the prompt. Adds to it, never replaces it.</param>
+/// <param name="Artifact">The configuration as it currently stands.</param>
+/// <param name="GateResults">What the gates said last time they ran.</param>
+/// <param name="OtherFiles">Resource names in files this call is not being asked to change.</param>
+/// <param name="DesignNotes">Advice from the advisors. Advice adds no resources the requirements omit.</param>
+/// <param name="Brief">This agent's task, written by the orchestrator.</param>
+/// <param name="Existing">What the directory held before the run. See <see cref="ExistingConfiguration"/>.</param>
+/// <param name="Assumptions">Every choice declared so far this run, by any agent.</param>
+/// <param name="Cost">Monthly cost at the declared load, for the agent that explains cost.</param>
+/// <param name="Advisory">Findings that do not block, for the agent that reviews them.</param>
 public sealed record AgentContext(
     string Prompt,
     bool AutoApprove,
@@ -8,4 +23,9 @@ public sealed record AgentContext(
     Artifact? Artifact = null,
     IReadOnlyList<GateResult>? GateResults = null,
     IReadOnlyList<string>? OtherFiles = null,
-    string? DesignNotes = null);
+    string? DesignNotes = null,
+    string? Brief = null,
+    ExistingConfiguration? Existing = null,
+    IReadOnlyList<string>? Assumptions = null,
+    CostBreakdown? Cost = null,
+    IReadOnlyList<GateIssue>? Advisory = null);

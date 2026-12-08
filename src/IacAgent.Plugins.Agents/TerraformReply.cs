@@ -12,7 +12,7 @@ internal static class TerraformReply
     public static string UserMessage(AgentContext context)
     {
         var builder = new StringBuilder();
-        builder.AppendLine(context.RequirementsJson ?? context.Prompt);
+        TaskText.Append(builder, context);
         AppendDesignNotes(builder, context.DesignNotes);
         if (context.GateResults is null)
         {

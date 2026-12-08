@@ -44,6 +44,28 @@ public sealed class PipelineRunnerTests
         }
     }
 
+    /// <summary>
+    /// The decision log is what stops the tool re-asking on the next run, so the pipeline has to
+    /// reach <c>ContextStore</c> on its own rather than only in that type's own tests.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_Assumptions_AreKeptInTheContextDirectory()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var runner = CreateRunner(new RecordingAgent(["region stays at the account default"]));
+            await runner.RunAsync(Request(directory, endpoint: null), CancellationToken.None);
+
+            var log = await File.ReadAllTextAsync(Path.Combine(directory, ".iacagent", "context", "decisions.md"));
+            Assert.Contains("- region stays at the account default", log, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task RunAsync_EndpointSet_RecordsLocalProvider()
     {

@@ -131,10 +131,14 @@ still assembles in private and publishes at the end.
     decisions.md      D   append-only: questions asked, answers given, assumptions taken  [step 1]
     briefs/<agent>.md     per-agent brief, one file per downstream agent                  [step 9]
   runs/
-    <runId>/              run.json, escalation.md, review.md, the generated files         [step 1]
+    <runId>/              run.json, escalation.md, review.md, the generated files         [later]
   cache/
     scan-<hash>.json      checkov/trivy/infracost output keyed by file content            [step 7]
 ```
+
+`runs/` is marked later on purpose: those four things are published into `--out` today and
+`BenchmarkCommand` reads them from there, so relocating them is its own change rather than a side
+effect of this one.
 
 `D` is declared state — lost if deleted. `d` is derived — a cache, regenerated from the `.tf` files
 in milliseconds. The bracketed step is where each file first appears, per section 9; only
@@ -174,6 +178,8 @@ You wrote `.iacgenerator`. I propose `.iacagent/` to match the binary name and `
 ---
 
 ## 3. Mode is visible to every agent
+
+*Step 1. Done — `Plugins.Agents/TaskText.cs`.*
 
 Today only the orchestrator knows. `Trio/OrchestratorAgent.cs:116` writes `Auto-approve: {bool}`
 into its user message; no other agent is told anything, so the developer and the advisors cannot
@@ -597,8 +603,16 @@ Each step is independently shippable and leaves the tool working.
 
 ### The spine
 
-1. **Contracts and `.iacagent/`** — sections 1 and 2, plus backlog A1. New `Pipeline/ContextStore.cs`.
-   Nothing behaves differently yet except that the developer finally sees the prompt.
+1. **Contracts and `.iacagent/`** — sections 1, 2 and 3, plus backlog A1. New
+   `Pipeline/ContextStore.cs`. Nothing behaves differently yet except that every agent finally sees
+   the prompt and knows the mode. **Done 9 December**, with two deliberate deviations:
+   - Section 3, the mode line, landed here rather than as a step of its own. It is one shared helper
+     (`Plugins.Agents/TaskText.cs`) and the same edit that fixes A1 touches every call site anyway.
+   - `runs/<runId>/` is **not** yet under `.iacagent/`. A run still publishes `run.json`,
+     `escalation.md`, `review.md` and the `.tf` files straight into `--out`, because
+     `BenchmarkCommand` reads them from there and moving them would break the harness in the same
+     change that alters the agents. Step 1 writes `context/` only; the run archive moves later, on
+     its own, where the breakage is visible.
 2. **`init` and the inventory** — section 6: move the HCL reader out of `Recording/`, add `data`,
    `output` and `terraform` block support, build `ExistingConfiguration`, write `inventory.json`,
    wire the auto-init path in `generate`. Both analyse and edit depend on this.
