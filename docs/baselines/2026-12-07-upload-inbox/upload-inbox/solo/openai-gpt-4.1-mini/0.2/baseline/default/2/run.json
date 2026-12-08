@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 3,
+  "runId": "99dc7f7a-8df4-4122-a5b6-3763cd672a38",
+  "startedAtUtc": "2026-12-07T22:07:29.703Z",
+  "durationMs": 91806,
+  "profile": "solo",
+  "prompt": "In eu-west-1, build an upload inbox. A REST API exposes POST /uploads, GET /uploads with page and limit defaulting to 20, and GET /uploads/{id}. POST /uploads accepts a JSON body with fileName and contentType and places the upload on a queue. One Python Lambda serves the API. A second Python Lambda reads that queue and stores the upload in a DynamoDB table. Each stored upload has an id, fileName, contentType, and status. When an upload is stored, also write a JSON manifest into an S3 bucket. Name the table uploads, the queue uploads, and the bucket upload-manifests. Do not add a VPC, a NAT gateway, or a CloudFront distribution.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Beb6fd08d7ca5493d46f5f8b55138e793e986331f",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2"
+  },
+  "tokens": {
+    "input": 3176,
+    "output": 6253,
+    "decodeMs": 46440
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 19387
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 33,
+          "blockingCount": 0,
+          "durationMs": 5770
+        }
+      ],
+      "tokens": {
+        "input": 426,
+        "output": 3605,
+        "decodeMs": 27783
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 33,
+      "costUsd": 0.0059384
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 2058
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 33,
+          "blockingCount": 0,
+          "durationMs": 5745
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5342
+        }
+      ],
+      "tokens": {
+        "input": 2750,
+        "output": 2648,
+        "decodeMs": 18657
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 33,
+      "costUsd": 0.0053368
+    }
+  ],
+  "files": [
+    "main.tf",
+    "api_lambda.py",
+    "worker_lambda.py"
+  ],
+  "resources": {
+    "count": 23,
+    "types": {
+      "aws_api_gateway_integration": 3,
+      "aws_api_gateway_method": 3,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cloudwatch_log_group": 2,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 2,
+      "aws_iam_role_policy": 2,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 2,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_sqs_queue": 1
+    }
+  },
+  "assumptions": [
+    "AWS provider pinned to latest 4.x version",
+    "Region set to eu-west-1",
+    "Lambda runtime python3.9",
+    "IAM roles with least privilege for Lambda and API Gateway",
+    "DynamoDB table with id as partition key",
+    "S3 bucket with default settings and versioning disabled",
+    "API Gateway REST API with POST /uploads, GET /uploads, GET /uploads/{id}",
+    "Lambda functions with inline Python handler source files",
+    "CloudWatch log groups for Lambdas with retention 14 days",
+    "SQS queue named uploads",
+    "Tags Name and Project applied to all resources with Project set to \u0027upload-inbox\u0027",
+    "The event_source_mapping block must be a separate resource, not inside aws_lambda_function.",
+    "The API Gateway methods for GET /uploads and GET /uploads/{id} use AWS_PROXY integration with POST method to Lambda as per original code.",
+    "The S3 bucket name \u0027upload-manifests\u0027 is globally unique or will be replaced if conflict occurs."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0112752
+}

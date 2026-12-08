@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 3,
+  "runId": "a1a37b09-e821-4fc2-8b21-93c8f1f8be38",
+  "startedAtUtc": "2026-12-07T22:05:52.745Z",
+  "durationMs": 85375,
+  "profile": "solo",
+  "prompt": "In eu-west-1, build an upload inbox. A REST API exposes POST /uploads, GET /uploads with page and limit defaulting to 20, and GET /uploads/{id}. POST /uploads accepts a JSON body with fileName and contentType and places the upload on a queue. One Python Lambda serves the API. A second Python Lambda reads that queue and stores the upload in a DynamoDB table. Each stored upload has an id, fileName, contentType, and status. When an upload is stored, also write a JSON manifest into an S3 bucket. Name the table uploads, the queue uploads, and the bucket upload-manifests. Do not add a VPC, a NAT gateway, or a CloudFront distribution.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Beb6fd08d7ca5493d46f5f8b55138e793e986331f",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2"
+  },
+  "tokens": {
+    "input": 3048,
+    "output": 5007,
+    "decodeMs": 39661
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 18274
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 32,
+          "blockingCount": 0,
+          "durationMs": 5532
+        }
+      ],
+      "tokens": {
+        "input": 426,
+        "output": 2547,
+        "decodeMs": 22651
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 32,
+      "costUsd": 0.0042456
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 2038
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 32,
+          "blockingCount": 0,
+          "durationMs": 5688
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 6732
+        }
+      ],
+      "tokens": {
+        "input": 2622,
+        "output": 2460,
+        "decodeMs": 17010
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 32,
+      "costUsd": 0.0049848
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 23,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 3,
+      "aws_api_gateway_method": 3,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 2,
+      "aws_iam_role_policy": 2,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 2,
+      "aws_lambda_permission": 3,
+      "aws_s3_bucket": 1,
+      "aws_sqs_queue": 1
+    }
+  },
+  "assumptions": [
+    "AWS provider pinned to version 4.0",
+    "Region set to eu-west-1",
+    "Lambda runtime python3.9",
+    "Tags Name and Project set on all resources",
+    "Least privilege IAM roles for Lambdas",
+    "REST API is API Gateway v1 REST API",
+    "DynamoDB table with id as partition key",
+    "S3 bucket with default settings and versioning disabled",
+    "SQS queue with default settings",
+    "The error is caused by tags on aws_api_gateway_deployment which does not support tags argument."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0092304
+}
