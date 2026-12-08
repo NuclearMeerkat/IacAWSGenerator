@@ -1,0 +1,728 @@
+# Agent workflow plan
+
+Proposed on 8 December 2026, on branch `feat/agent-workflow`, after the measurement work on
+`feat/functional-score` landed on `main`.
+
+The posture changes with this plan. Everything before it was aimed at making `results.csv`
+trustworthy. This is aimed at making the tool work: a person points `iacagent` at a problem and at a
+directory that may already contain Terraform, and gets a configuration they can apply. The benchmark
+becomes the instrument that checks we did not make it worse, not the thing being satisfied.
+
+Each item names the file it touches so the plan can be checked rather than taken on trust. Item IDs
+in `docs/backlog.md` are referenced where this plan resolves one.
+
+---
+
+## 0. Four rules this plan does not break
+
+These are decided, not open. They exist because each one is load-bearing somewhere else.
+
+**R1. Only the developer writes Terraform.** In every profile, in every stage. Advisors, reviewers
+and the orchestrator return text and data; the host persists it. If two agents could write files, a
+quality difference between profiles could no longer be attributed to coordination, and
+`WorkspaceFiles.Merge` would have no single owner to merge against.
+
+**R2. No agent touches the filesystem.** An agent stays a pure function
+`AgentContext -> AgentResult`. The host is the only reader and the only writer of `.iacagent/`, of
+the workspace, and of the output directory. This is what keeps agents testable without a disk, keeps
+every byte that reaches a model inside `Redactor`, and keeps a run reproducible from `run.json`.
+When the orchestrator "decides which context to give", it *names* context in a brief; the host
+resolves names to content. It never hands an agent a path to go and read.
+
+**R3. The gates still decide.** A reviewer may request one revision. It can never approve, never
+skip a gate, and never reorder one. `AGENTS.md` section 1 is unchanged by this plan.
+
+**R4. The host enforces limits, not the prompts.** A round cap is a counter in the host, not a
+sentence in a Markdown file. Same for the single refinement pass. A prompt rule that the model can
+ignore is not a limit.
+
+**R5. This is an AWS infrastructure tool, not a programming tool.** It produces Terraform for AWS,
+and the supporting files a resource needs in order to exist — a Lambda handler is in scope because
+`aws_lambda_function` cannot be deployed without one. It is not in scope to write application logic,
+business rules, a frontend, a non-AWS target, or anything that is not infrastructure-as-code for AWS.
+
+The orchestrator owns this boundary, because it is the only agent that reads the user's request
+before any work starts. Three cases, decided 8 December:
+
+- **Partly out of scope** — infrastructure plus application logic. Build the infrastructure, write
+  the handler, and state plainly which part is not what the tool is for.
+- **Fully out of scope** — another cloud, a frontend, a program. Decline in one sentence that also
+  names what the tool does do, and stop. No counter-offer.
+- **Handler code** — the tool attempts what was asked rather than always stubbing it, but it first
+  says, once and without hedging, that writing application logic is not what it is for and that no
+  gate checks that code. Keep it as small as the request allows.
+
+That last case is a deliberate trade. The gates see Terraform: `terraform validate` and Checkov read
+a Lambda body as a string, so any logic inside it is unverified by construction. The tool may still
+write it — refusing would be unhelpful — but it must never let the user believe that passing gates
+means the code inside the handler was checked. The declaration is the mitigation, so it belongs in
+the run output, not only in a prompt.
+
+---
+
+## 1. Core contract changes
+
+Two records widen. No new extension point: `IAgent` keeps its single method, so the five extension
+points in `AGENTS.md` section 2 stay five.
+
+`src/IacAgent.Core/AgentContext.cs`
+
+```csharp
+public sealed record AgentContext(
+    string Prompt,
+    bool AutoApprove,
+    string? RequirementsJson = null,
+    Artifact? Artifact = null,
+    IReadOnlyList<GateResult>? GateResults = null,
+    IReadOnlyList<string>? OtherFiles = null,
+    string? DesignNotes = null,
+    string? Brief = null,                        // new: this agent's task from the orchestrator
+    ExistingConfiguration? Existing = null,      // new: what is already in the directory
+    IReadOnlyList<string>? Assumptions = null,   // new: what has been assumed so far this run
+    CostBreakdown? Cost = null,                  // new: infracost figures, for FinOps
+    IReadOnlyList<GateIssue>? Advisory = null);  // new: advisory findings, for security review
+```
+
+`src/IacAgent.Core/AgentResult.cs` gains one field:
+
+```csharp
+    bool RequestsRevision = false);   // new: a reviewer asking for one more pass
+```
+
+No `Questions` on `AgentResult`, and no answer-plumbing on `AgentContext`. Only the orchestrator asks
+the user, and it already returns `questions` today
+(`Trio/OrchestratorAgent.cs`, `OrchestratorReply`). What the other agents need is the opposite of an
+ask — a way to proceed without one, which is `Assumptions` flowing forward. See section 4.
+
+Plus two new records in `Core`: `ExistingConfiguration` (resource inventory plus the files the run
+may not modify) and `CostBreakdown` (per-resource monthly figures). Both are data only, per the
+rule that `Core` holds no logic.
+
+All of the fields land in step 1 even though `Brief` is not populated until step 9 and `Cost` not
+until step 7. They are optional positional parameters on a record: widening the contract once costs
+nothing and keeps `Core` from being edited five more times, whereas an agent reading a field nobody
+sets just sees null.
+
+**Also fixes backlog A1 in the same change.** `TerraformReply.UserMessage:15` becomes prompt *and*
+requirements *and* brief, never one or the other; `Full/AdviceAgent.cs:20` the same. The brief adds
+context, it never replaces the user's words — otherwise any requirement the orchestrator drops is
+invisible downstream forever, and a coordination failure is indistinguishable from a generation
+failure.
+
+---
+
+## 2. The `.iacagent/` directory
+
+### Layout
+
+Lives at the project root, beside the `.tf` files. Distinct from the temp workspace
+(`%TEMP%/iacagent/<runId>`, created in `Pipeline/RunWorkspace.cs`), which stays as it is — a run
+still assembles in private and publishes at the end.
+
+```
+.iacagent/
+  README.md               what each of these files is, so the user can decide what to commit
+  context/
+    project.json      D   root module path, provider pins, backend, Terraform version   [step 2]
+    requirements.json     orchestrator output, the current understanding of the goal     [step 1]
+    inventory.json    d   resources, variables, outputs, data and modules found in .tf   [step 2]
+    findings.json     d   analyse output, with stable ids and the hash they were found at [step 4]
+    usage.json        D   declared load profile (requests/month, storage GB, ...)         [step 7]
+    decisions.md      D   append-only: questions asked, answers given, assumptions taken  [step 1]
+    briefs/<agent>.md     per-agent brief, one file per downstream agent                  [step 9]
+  runs/
+    <runId>/              run.json, escalation.md, review.md, the generated files         [step 1]
+  cache/
+    scan-<hash>.json      checkov/trivy/infracost output keyed by file content            [step 7]
+```
+
+`D` is declared state — lost if deleted. `d` is derived — a cache, regenerated from the `.tf` files
+in milliseconds. The bracketed step is where each file first appears, per section 9; only
+`requirements.json`, `decisions.md` and `runs/` exist after step 1.
+
+### Who may access it
+
+| Actor | `context/` | `runs/` | `cache/` |
+|---|---|---|---|
+| Host | read + write | write | read + write |
+| Orchestrator | receives all of it; proposes writes | no | no |
+| Developer | receives requirements, brief, inventory | no | no |
+| Advisor / Reviewer | receives its own brief and what the orchestrator named | no | no |
+| User | hand-editable; `usage.json` especially | read | ignore |
+
+By R2 the agents are in the "receives" column only. A proposed write comes back in `AgentResult` and
+the host decides whether to persist it.
+
+**What goes into git is the user's decision, not the tool's** (decision 10). The tool writes no
+`.gitignore` of its own; it writes `.iacagent/README.md` explaining what each part is, and the user
+chooses. `context/` is the part worth committing if they want a record of why the infrastructure
+looks the way it does — `decisions.md` in particular is how the tool stops re-asking a question that
+was answered last week. `runs/` and `cache/` are the parts most people will ignore.
+
+Nothing in here ever holds a credential, and that is a rule rather than an observation: this
+directory may end up in git, and `Redactor` only covers what goes *to a model*, not what is written
+to disk. Anything persisted from a model reply passes through `Redactor` first.
+
+The path guard in `RunWorkspace.TryInside` is a security control — it blocks `..`, rooted paths and
+`.terraform/`. Extending what gets published must extend the whitelist, never loosen the guard.
+
+### Naming
+
+You wrote `.iacgenerator`. I propose `.iacagent/` to match the binary name and `iacagent.json`
+(`Cli/SettingsLoader.cs:15`). Your call; it is a constant in one place either way.
+
+---
+
+## 3. Mode is visible to every agent
+
+Today only the orchestrator knows. `Trio/OrchestratorAgent.cs:116` writes `Auto-approve: {bool}`
+into its user message; no other agent is told anything, so the developer and the advisors cannot
+behave differently in a benchmark run than in a human one, and cannot know whether an open decision
+they flag has any chance of reaching a person.
+
+Change: a `ChatText` helper prepends one line to every agent's user message.
+
+```
+Mode: auto          # nothing you record can reach a person; choose and declare every default
+Mode: interactive   # the orchestrator may take a decision to the user between iterations
+```
+
+Named modes rather than `Auto-approve: True`, because a model reads the former as an instruction and
+the latter as a field. Every prompt gains the matching rule. For agents other than the orchestrator
+that rule is the same in both modes — choose, then declare it — because by section 4 they never ask
+either way. What the mode tells them is whether declaring it can still change anything.
+
+---
+
+## 4. Only the orchestrator asks, at the top of an iteration
+
+### The rule
+
+**No agent other than the orchestrator ever asks anything.** An agent that cannot decide something
+does not stop and wait: it proceeds with its best choice and *declares it* as an assumption. The
+orchestrator re-enters at the top of the next iteration, reads what has accumulated — assumptions,
+gate results, advisory findings, cost, the files as they stand — and decides whether anything there
+needs a person.
+
+This is cheaper and simpler than a per-agent ask, for a reason worth recording: uncertainty travels
+as a signal rather than a blocking call. `AgentResult.Assumptions` already exists and already flows
+to the host, so the channel costs nothing, no agent needs a second call, and no agent has to know
+what is or is not worth a human's time. Judging that is the orchestrator's job, and only the
+orchestrator has the whole picture.
+
+### Shape
+
+```
+iteration 1   Orchestrator (understand goal, brief, maybe ask)  ← the call that exists today
+              Developer  ->  GATES
+
+iteration 2+  Orchestrator review  ──┐  reads: assumptions so far, gate results,
+                                     │         advisory findings, cost, current files
+                                     │  may: revise requirements, rewrite a brief,
+                                     │       ask the user, or do nothing
+              Developer  <───────────┘
+              GATES
+```
+
+### When it runs
+
+An extra `Strong`-tier call per iteration is not free — the 7 December `full` run took four
+iterations — so the host triggers the review rather than running it unconditionally. Rules, all
+host-side (R4):
+
+- **Never on iteration 1.** The orchestrator has just run; it has nothing new.
+- **From iteration 2**, only when something changed that it could act on: a gate failed, new
+  assumptions were recorded, or a reviewer set `RequestsRevision`.
+- Otherwise skip, and the loop behaves exactly as it does today.
+
+### When it asks
+
+Questions are the exception, not the ritual. Today's `Prompts/Orchestrator.md` encourages them; the
+new rule inverts that — **decide by default, ask only when the decision is the user's to make.**
+"When a user decision is needed" has to be concrete or a model will either never ask or ask
+constantly, so the prompt names the cases:
+
+Ask when:
+- the choice moves cost by an order of magnitude (REST versus HTTP API Gateway is roughly a 3.5x
+  swing on that line — measured, `docs/backlog.md` E1);
+- the action is irreversible or destructive, which in an existing directory means replacing or
+  removing a resource the run did not create;
+- the prompt is genuinely ambiguous: two readings are both plausible and produce different
+  infrastructure;
+- a security-posture tradeoff is left open by the policy rather than settled by it.
+
+Do not ask about: naming, region when one is implied, log retention, tags, or anything a re-run
+would fix. Never re-ask anything already in `context/decisions.md`.
+
+### Limits and degradation
+
+- At most one question round per iteration, and a run total capped at the existing
+  `MaxClarificationRounds` (3, `OrchestratorAgent.cs:11`). Counter in the host.
+- **Auto mode still runs the review**, it just cannot ask: open decisions get a default plus a
+  recorded assumption. This is the part that matters for the thesis — see below.
+- Mid-loop questions must degrade gracefully, because by iteration 3 the user may have walked away.
+  `IUserInteraction.AskAsync` already returns null when prompting is unavailable and
+  `OrchestratorAgent` already treats that as "keep the defaults"
+  (`RunAsync_CannotPrompt_KeepsDefaultsAndMakesNoFollowUpCall`). That path now carries real weight,
+  so it stays exactly as it is.
+- Every question, answer and assumed default appends to `context/decisions.md`. This is already how
+  `OrchestratorAgent.Finish` builds its assumption strings; it now persists them instead of only
+  reporting them.
+
+### Why this is the most valuable step in the plan
+
+It resolves backlog A4 — "no agent except the developer ever sees a gate result" — and it does more
+than that. In auto mode the per-iteration orchestrator call is a **re-planning step**: when validate
+fails three times on the same error, something other than the developer can now change the plan
+rather than the code. On 7 December `full` oscillated 2 → 6 → 2 → 0 blocking issues across four
+iterations with no mechanism capable of stepping back.
+
+That is the first thing in this system a multi-agent profile can structurally do that `solo` cannot.
+Everything else so far — a requirements step, two advisory paragraphs, a document nobody reads —
+`solo` could in principle do in one prompt. A re-planner inside the repair loop it cannot.
+
+### What this removes from the plan
+
+`Pipeline/Clarification.cs` is no longer needed, and neither is the fan-in it existed to manage. The
+orchestrator keeps its single `RunAsync`; `RepairLoop` finds it by role the way it already finds
+developers and reviewers (`RepairLoop.cs:29`, `:181`), so no signature changes. Net effect on
+section 1: three fields deleted, one added.
+
+---
+
+## 5. The orchestrator as dispatcher
+
+*Step 9 — not in the spine. The re-planning half of this section is step 5; the briefs are not.*
+
+`Prompts/Orchestrator.md` is rewritten around three jobs rather than one.
+
+1. **Understand the goal.** The dialogue machinery already exists and works — three rounds,
+   `advice` shown before the first question, answers overriding defaults
+   (`OrchestratorAgent.cs:32-67`). Unchanged, except that asking becomes the exception rather than
+   the default (section 4).
+2. **Brief each downstream agent.** New output: a `briefs` object keyed by agent name, each a short
+   concrete task — what to achieve, what context applies, what not to do — plus `context`, naming
+   which parts of `.iacagent/context/` that agent should receive.
+3. **Re-plan between iterations.** The review pass from section 4: read what came back, revise the
+   requirements or a single brief, escalate to the user only when the decision is theirs. This is
+   the same agent and the same `RunAsync`; what differs is what the host puts in the context.
+
+Requirements JSON grows from `{summary, region, resources[]}` to add `usage`, `existing`
+(greenfield / extend / adopt) and `constraints`. Model tier stays `Strong`: with job 3 it becomes
+the reasoning-heaviest role in the system, and the only one that sees the whole run.
+
+The brief is additive (section 1). The orchestrator decides *what else* an agent sees, never whether
+it sees the user's prompt.
+
+---
+
+## 6. Existing infrastructure
+
+The largest item, and the one that turns this from a generator into a tool. Four distinct
+capabilities, in increasing cost — the first two are reachable now, the last two need AWS
+credentials and belong to a later milestone.
+
+| | Capability | Needs |
+|---|---|---|
+| E-a | Extend Terraform we generated earlier | HCL read, ownership model |
+| E-b | Extend Terraform someone else wrote | the same, plus variables/modules/backend awareness |
+| E-c | Adopt live AWS resources not under Terraform | AWS credentials, discovery, `import` blocks |
+| E-d | Know what a change would destroy | credentials, a real backend, `terraform plan` |
+
+### Do now: E-a and E-b
+
+The parser already exists. `Recording/HclReader.cs`, `HclCursor.cs`, `TerraformResource.cs` and
+`TerraformResourceInventory.cs` were written for intent checking and are exactly what is needed to
+read a directory that is already there. They move out of `Recording/` into a shared host namespace,
+because the pipeline will now depend on them and `Benchmark` must not become a dependency of
+`Pipeline`.
+
+Flow: on start, if the output directory contains `.tf` files, the host reads them into an
+`ExistingConfiguration` and writes `context/inventory.json`. The orchestrator receives the inventory
+and classifies the request as extend-or-create. The developer receives the inventory plus the full
+content of files it may modify, and resource names only for the rest — which is what
+`AgentContext.OtherFiles` already means, now with a real reason to be non-trivial (backlog B3).
+
+### The ownership model, which is the part that will bite
+
+**The pre-existing set is a snapshot taken once, before the first developer call, and frozen for the
+whole run.** This single rule is what makes the model work, and getting it wrong produces an absurd
+failure: if "pre-existing" meant "whatever is in the directory now", then on a greenfield run
+iteration 1 would write `main.tf`, and iteration 2 would see it as somebody else's infrastructure and
+start asking permission to modify what it had just written seconds earlier. Ownership is decided by
+*when a thing came into being*, never by *what is on disk at the moment of asking*.
+
+Three categories follow, and every rule about asking derives from them:
+
+| Category | Modify? | Destroy or replace? |
+|---|---|---|
+| Created by this run, any iteration | freely | freely |
+| Pre-existing, named in the request | yes | ask, once |
+| Pre-existing, not named | no — report instead | never |
+
+Note what this removes: there is no need to detect whether the user "asked for an edit". A resource
+this run created is always fair game; a resource that existed before is protected whether the request
+mentioned editing or not. The protection comes from the snapshot, not from reading the user's
+intent — which is the only way it can be reliable.
+
+Three things break today the moment the directory is not empty, all three in the repair loop:
+
+1. **Checkov reports findings on files the user never asked us to touch.** `RepairLoop` feeds every
+   blocking issue to the developer, so it would start rewriting a colleague's `vpc.tf` to clear a
+   finding that predates the run. Fix: `ExistingConfiguration` carries the owned-file set, and
+   `TerraformReply` sends as blocking only the issues inside it. Unowned findings become advisory —
+   reported, never repaired silently.
+2. **`WorkspaceFiles.ReplaceTerraformFiles` replaces.** Against an existing directory that is data
+   loss. It must merge by path and refuse to delete a file the run did not write.
+3. **`terraform init` against an existing backend block** will try to reach a real backend. The gate
+   runs with the backend overridden to local, and a changed backend is reported rather than
+   initialised.
+
+### `iacagent init`
+
+A fifth command beside `generate`, `doctor`, `review` and `bench`. It separates understanding
+existing infrastructure from changing it, which is also the only point at which the project-level
+questions make sense to ask.
+
+Three jobs: parse every `.tf` in the target directory **deterministically, with no model call**; ask
+the project-level questions once (which root module, the load tier); write `.iacagent/`. It touches
+no `.tf` file and contacts no backend, and its output says so — the name sits uncomfortably close to
+`terraform init`, which does the opposite.
+
+`generate` runs the same step itself when the directory holds `.tf` files and no `.iacagent/` exists
+(decided 8 December), prints what it found, and asks for confirmation before modifying anything
+unless `--auto-approve` is set. An empty directory needs no init and behaves exactly as today —
+greenfield must not acquire ceremony.
+
+Re-running `init` over an existing `.iacagent/` refreshes the derived parts and leaves the declared
+parts alone; `--reset` discards both. This matters because of the distinction the command forces:
+
+| | Example | If deleted | Goes stale? |
+|---|---|---|---|
+| **Derived** | `inventory.json` | regenerated in milliseconds | yes — it is a cache |
+| **Declared** | `usage.json`, the root-module choice, `decisions.md` | **lost** | no — it is the source |
+
+The `.tf` files are always the truth about what is declared, so `generate` stores a content hash and
+re-parses silently when they have changed. Somebody will edit a `.tf` by hand, and a stale inventory
+would have the developer working from a picture that is wrong. The same reasoning keeps a model out
+of `init`: an LLM summary of the existing infrastructure would be pleasant context and would go
+stale the moment a file changed, leaving two descriptions of reality that disagree.
+
+### `iacagent analyse`
+
+Read-only by construction, not by promise: **a profile with no `AgentRole.Developer`.** `RepairLoop`
+then has nobody to ask, nothing can write Terraform, and the gates have nothing to gate. The
+Architect, Security and FinOps agents become the answerers, reading the inventory, the Checkov and
+Trivy findings, and the infracost breakdown.
+
+Why an explicit command rather than inferring intent from the prompt: the error is asymmetric.
+Mistaking a change request for a question wastes a run; mistaking a question for a change request
+modifies real infrastructure. A model's classification is a hint, a missing agent is a guarantee, and
+the guarantee belongs on the side where the damage is.
+
+Inference still earns its place as a convenience. When the orchestrator reads a `generate` prompt
+that is plainly a question, it answers it and briefs nobody — a `generate` run that changes nothing
+is a legitimate outcome, and it can suggest `analyse` for next time. The reverse, an `analyse` run
+that changes something, is structurally impossible.
+
+`review` already exists and explains a plan and its Checkov findings; `analyse` is the project-level
+version of the same idea, and should share whatever it can.
+
+### Analyse, then fix
+
+The obvious thing to want after an analysis is to act on it. That must not be done by letting
+`analyse` write, which would spend the guarantee the command exists for. It is a **handoff**: the
+findings are persisted with stable ids, and fixing one is an ordinary `generate` run.
+
+```
+$ iacagent analyse
+  ...
+  F2  aws_s3_bucket.uploads allows public ACLs            (no public access block declared)
+  F5  aws_sqs_queue.events is unencrypted
+  F7  two log groups have no retention — $6.00/month of the $16.66
+
+  Fix one with:  iacagent generate --fix F2
+```
+
+Interactively it may also ask — "fix F2 now?" — and on yes start a `generate` run: a new run, a new
+profile that has a developer, a new ownership snapshot, the gates in front of the result. The
+guarantee holds because that genuinely is a separate run, not `analyse` growing the ability to write.
+
+Three rules make the handoff safe.
+
+**A finding is a request, not a patch.** `--fix F2` feeds the orchestrator "the uploads bucket allows
+public ACLs", not "add an `aws_s3_bucket_public_access_block`". The orchestrator plans it, the
+developer implements it, the gates check it. If findings were applied as patches, `analyse` would
+become an autofix tool whose output bypasses the whole pipeline — and the project's one hard rule is
+that the gates decide.
+
+**Selecting a finding is how a pre-existing resource gets named.** It promotes that resource from
+category 3 (never modify, report only) to category 2 (modify yes, destroy asks once) in the ownership
+table above. The user choosing `F2` *is* the authorisation, which is exactly what category 2 wants,
+and it needs no new mechanism.
+
+**Findings are derived, so they can go stale.** Each one records the content hash of the files it was
+found in. `--fix` re-scans before acting rather than trusting a finding from last week, per the
+derived-versus-declared rule in `init`.
+
+This shape is the normal one for tools people trust with real infrastructure — `plan` then `apply`,
+`npm audit` then `npm audit fix`, `status` then `add`. Read and write are separate commands with a
+cheap handoff between them. A single command that analyses and then quietly changes things is the
+unusual design, and the reason it is unusual is that nobody can tell, afterwards, which half did
+what.
+
+### Later: E-c and E-d
+
+**E-d is promoted.** If supporting existing infrastructure is a headline capability, a gate that
+fails on an undeclared destroy is not a nice-to-have: configuration says what is *declared*, and only
+state says what *exists*, so without it the tool can never tell a user that a change will destroy
+their database. The cheap first version needs no credentials — `terraform plan -refresh=false`
+against an existing local state file gives real destroy detection. Reading the account stays behind
+an explicit flag.
+
+E-c (adopting live resources not under Terraform) needs a discovery agent and stays out of scope.
+Both are named here so the context contract in section 1 does not change again when they arrive.
+
+### Prompts stop assuming greenfield
+
+`Prompts/Developer.md` and `Prompts/Solo.md` currently open with "You write AWS Terraform" and
+describe one shot at a fresh directory. They gain the extend case: use what exists, match its naming
+and variable style, add the smallest change that meets the requirement, never restate a resource that
+is already declared, never remove one you were not asked about.
+
+---
+
+## 7. Advisors move to where the data is
+
+*Step 8 — not in the spine.*
+
+The ordering problem, stated plainly: advisors run before the developer
+(`PipelineRunner.RunAdvisorsAsync:207`), so when FinOps is asked to explain cost there is no
+Terraform to price, and when the security reviewer runs it is after the gates already passed
+(`RepairLoop.cs:39`) with no file content and no power to change anything. Both of your requirements
+need the stage to move.
+
+```
+Orchestrator  ── brief ──►  Architect (Advisor, pre-write: shape only)
+     ▲                           │
+     │                      Developer  ──►  GATES  ──►  advisory scan
+     │                           ▲                      (checkov advisory, trivy, infracost)
+     │                           │                           │
+     │                           │                      Security review  +  FinOps review
+     │                           │                      (Reviewer)          (Reviewer)
+     │                           └── at most one revision ───┘
+     │                                                        │
+     └──── gate failure, new assumptions, or RequestsRevision ┤   (section 4)
+                                                           accept
+```
+
+The orchestrator closing the loop is section 4's review pass. A reviewer's `RequestsRevision` is one
+of its three triggers, so a cost or security objection can either go straight back to the developer
+or cause the plan to change — which it is, is the orchestrator's call, and that is the point of
+having one.
+
+Mechanics:
+
+- FinOps changes role from `Advisor` to `Reviewer` in `Full/FullProfile.cs`. No new `AgentRole`.
+- `RepairLoop.RunReviewerAsync` currently takes `FirstOrDefault` reviewer; it becomes a loop over
+  all of them, and runs whether or not advisory issues exist (it currently returns early at
+  `RepairLoop.cs:182`).
+- A reviewer setting `RequestsRevision` sends the artifact back to the developer **once**. Counter
+  in the host (R4).
+- **Roll back to last good.** If the revised artifact fails a gate, keep the accepted one. There is
+  no such concept in the loop today — `state.Files` is overwritten each turn — and without it a
+  cosmetic refinement can turn a passing run into a failing one. This is a prerequisite for the
+  revision pass, not a nicety.
+- The cost and scan readers move out of `Benchmark/` (`MonthlyCostReader.cs`,
+  `MisconfigScanner.cs`) into a host service that the pipeline and the benchmark both call. Trivy
+  becomes a host component rather than a benchmark-only one — as an **advisory scanner, not a
+  gate**, because the gate set is fixed and Trivy's calibration (backlog B4) is not yet fit to
+  block.
+- `Prompts/SecurityReviewer.md` is rewritten from its current three lines (backlog C3) to carry what
+  you asked for: both scanners' findings, and the known weaknesses of each — Checkov's free tier
+  leaves severity empty so most findings default to `Low`; Trivy's S3 access-block family reports
+  one missing resource as four HIGH findings and its CMK checks demand a customer-managed key that
+  `baseline` deliberately leaves advisory. Standing rule: prefer an attribute fix, never propose a
+  new resource type to silence a check, and say when a finding does not apply to this design.
+
+---
+
+## 8. The usage profile
+
+*Step 7 — not in the spine, but the first thing after it.*
+
+One artifact doing three jobs, and the reason FinOps can stop guessing.
+
+The orchestrator proposes `context/usage.json` — requests per month, storage, data transfer, keyed
+by resource type. It always defaults rather than demanding numbers, writes the file, and the cost
+comes back with the result; the user edits the file if the assumption was wrong. "What does this cost
+at my load" is the question people actually have, and $16.66 with a visible assumption is a better
+starting point than a form to fill in.
+
+**Ask about load qualitatively, never numerically** (decided 8 December). "How many requests per
+month?" is a question almost nobody can answer before seeing anything. "Roughly how busy is this —
+an internal tool, a small site, or something at scale?" is one anybody can answer, and it is allowed
+as an up-front question. The host maps the answer to a tier:
+
+| Answer | Requests/month | Storage |
+|---|---|---|
+| internal / prototype | 10 K | 1 GB |
+| small site | 1 M | 50 GB |
+| busy | 50 M | 500 GB |
+
+The tier lands in `usage.json` as concrete numbers with the answer that produced them recorded
+beside it, so the figure is always traceable to a sentence the user actually said. Auto mode takes
+the middle tier and records the assumption.
+
+The host generates `infracost-usage.yml` per run from the inventory (resource addresses are chosen
+by the model, so the file cannot be static — backlog E1) and an `infracost.yml` naming it, which is
+the form verified to work against Infracost 2.21.0: the upload-inbox design went from `$0` to
+`$16.66` a month once the usage file was wired. FinOps then receives real per-resource figures via
+`AgentContext.Cost`.
+
+Safety rule carried over from E1: a usage-metered resource type with no entry in the load table
+produces **no cost figure at all** for that run, plus a record of what was missing. An absent number
+beats one that silently under-counts.
+
+---
+
+## 9. Order of work
+
+Scoped on 8 December: **the six steps below are built and tested first**, and nothing else starts
+until they work. The rest follows in the order given after them. Scope is the main risk to the word
+"reliable" — half-finished capabilities are what make a tool feel unreliable — and these six are the
+minimum that delivers analyse, edit and generate.
+
+Each step is independently shippable and leaves the tool working.
+
+### The spine
+
+1. **Contracts and `.iacagent/`** — sections 1 and 2, plus backlog A1. New `Pipeline/ContextStore.cs`.
+   Nothing behaves differently yet except that the developer finally sees the prompt.
+2. **`init` and the inventory** — section 6: move the HCL reader out of `Recording/`, add `data`,
+   `output` and `terraform` block support, build `ExistingConfiguration`, write `inventory.json`,
+   wire the auto-init path in `generate`. Both analyse and edit depend on this.
+3. **The ownership model** — section 6: the frozen pre-existing snapshot, the three categories,
+   blocking issues scoped to owned files, merge instead of replace, backend overridden to local.
+   This is what makes editing safe.
+4. **`analyse`** — section 6: a profile with no developer. Nearly free once 1 and 2 exist, and the
+   only capability here that cannot go wrong.
+5. **Orchestrator review between iterations** — section 4, with the host-side triggers and caps.
+   The multi-agent claim lives or dies here: it is the first mechanism a profile with an orchestrator
+   has that `solo` structurally cannot have.
+6. **Destroy detection** — `terraform plan -refresh=false` against an existing local state file, as
+   an advisory check first and a gate once it is trusted. Promoted into the spine because without it
+   "supports existing infrastructure" cannot be said honestly.
+
+### Afterwards, in this order
+
+7. **Usage profile** — section 8. First, because it unblocks the entire cost axis, which currently
+   reads `$0` on any serverless design.
+8. **Advisors after the gates** — section 7, with roll-back-to-last-good built first.
+9. **Orchestrator as dispatcher** — section 5, briefs. Deliberately after step 5: step 5 is a
+   re-planner on today's requirements schema, step 9 changes the schema. Running the suite between
+   them is the only way to tell which of the two carries any improvement.
+10. **Prompt rewrites** — the leftovers once sections 6 and 7 have landed theirs: backlog C2
+    (provider-version floor) and C4 (the retry that echoes a whole malformed reply).
+11. **Trivy as an advisory scanner**, then the curated blocking list (backlog B4).
+
+Still out of scope: E-c, adopting live AWS resources that are not under Terraform.
+
+`AGENTS.md` section 2A keeps files near 300 lines. `PipelineRunner.cs` is already at 300, and step 4
+puts the orchestrator inside `RepairLoop` (285 lines), so steps 3, 4 and 7 extract rather than
+extend: `OrchestratorReview.cs`, `AdvisoryStage.cs`, `ExistingConfiguration.cs`, `ContextStore.cs`.
+
+---
+
+## 10. What this does to the benchmark
+
+Recorded here so it is a decision rather than a surprise.
+
+- **Step 1 (A1) changes what trio and full produce.** The nine-run baseline on `main` is the before
+  picture, and it is on the old formula set, so save `results.csv` from it somewhere outside `out/`
+  before starting — once step 1 lands those numbers are unreproducible.
+- **Step 5 adds up to one `Strong` call per repair iteration**, so the profiles that have an
+  orchestrator get more expensive exactly when a run goes badly. Steps 8 and 9 add more. `full` gets
+  more expensive overall, so the claim it has to support is "better per dollar" — which is what the
+  `e` column already measures.
+- **Step 5 is also the first change that should move the repair-churn numbers, and `results.csv`
+  cannot see them.** It records only the last iteration's issue counts, so the 7 December
+  2 → 6 → 2 → 0 progression is invisible. Backlog E2 — a first-attempt and a maximum blocking count,
+  both derivable from `document.Iterations` with no schema change — stops being optional at step 5.
+  It is the only column that would show a re-planner working.
+- **Step 11 gives the agents Trivy**, at which point `sTrivy` stops being a held-out signal and
+  becomes a fix-rate. Either accept that and lean on `sIntent`, parsimony and cost as the independent
+  axes, or add `scanners: ["checkov", "checkov+trivy"]` as a suite dimension so the held-out arm
+  survives (backlog B4). Decide before step 11, not after. It is late in the order, so there is time.
+- **Steps 2, 3, 4 and 6 are invisible to the current suite entirely**, because every benchmark task
+  starts from an empty directory. Brownfield and analyse capabilities need suite tasks that begin
+  with existing `.tf` files before the table can say anything about them at all.
+- None of it is measurable on `hello-suite`: between-profile spread on `sQuality` was 0.90 against
+  within-profile noise up to 2.70, and `sIntent` is at its ceiling. Harder tasks — and brownfield
+  tasks, which this plan makes possible — are a prerequisite for the table to referee any of this.
+
+---
+
+## 11. Decisions taken
+
+Settled 8 December. Each is one rule in one place, so any of them can be revisited cheaply.
+
+**Scope** (R5)
+
+1. Partly out of scope: build the infrastructure, write the handler, state which part is not what the
+   tool is for.
+2. Handler code: attempt it, but declare up front that application logic is not the tool's purpose
+   and that no gate checks it. Smallest version the request allows.
+3. Fully out of scope: one sentence that also names what the tool does, then stop. No counter-offer.
+
+**Existing infrastructure** — the standing instruction is to be extremely careful with anything the
+run did not create.
+
+4. A change that requires editing inside a `module`: stop and say so. Never edit module internals.
+5. Existing provider pin conflicts with what the request needs: stop and ask. A provider bump
+   affects every resource in the project, which is too large a side effect to take silently.
+6. Deleting or replacing an existing resource: never without asking, every time, no exceptions for
+   an "obvious" case.
+7. Several root modules under the target path: ask which one.
+
+**Interaction**
+
+8. Mid-generation questions are allowed but rare, and degrade to a recorded assumption when nobody
+   is at the terminal.
+9. Load is asked qualitatively, never as a number, and mapped to a tier (section 8).
+
+**Files**
+
+10. `.iacagent/` is the folder name. Whether any of it goes into git is the user's choice, not the
+    tool's: the directory exists for the tool to work, the tool writes no `.gitignore` of its own,
+    and `README.md` documents what each part is so the user can decide. `context/` is the part worth
+    committing if they want a record of why the infrastructure looks the way it does.
+
+**Entry points and scope**
+
+11. `full` first. `trio` and `solo` keep today's behaviour until `full` works properly; whether the
+    section 4 review is later extended to `trio` is a separate decision, taken when there is
+    something working to extend.
+12. `generate` auto-inits when it finds `.tf` files and no `.iacagent/`, rather than erroring with
+    "run init first". An error teaches people to type `init` without reading what it found; a
+    confirmation prompt makes them look.
+13. `analyse` is a real command backed by a developer-less profile, not an intent the orchestrator
+    infers. Inference remains a convenience that can suggest it, never a guarantee that replaces it.
+14. Ownership is a snapshot frozen at run start, not a question about what is on disk. This is what
+    keeps a greenfield run from asking permission to edit the file it wrote one iteration ago.
+15. Acting on an analysis is a handoff, not a merged command: `analyse` persists findings with ids,
+    `generate --fix <id>` acts on one. A finding reaches the orchestrator as a *request* ("the
+    uploads bucket allows public ACLs"), never as a patch, so the plan-implement-gate path is never
+    bypassed. Selecting a finding is what names its resource, promoting it from ownership category 3
+    to category 2.
+16. Destroy detection reads local state files only — `terraform plan -refresh=false` against an
+    existing `terraform.tfstate`. No AWS credentials in the spine; reading the live account stays
+    behind an explicit flag, later.
+17. Six-step spine first (section 9), everything else after.
+
+### Still open
+
+- The held-out scanner question in section 10, which must be answered before step 7, not after.
+- For E-b, whether variable and output awareness is enough in pass one. `HclReader` already covers
+  `resource`, `module`, `provider`, `locals` and `variable`; `data`, `output` and `terraform`
+  (backend, `required_providers`) are missing and are the concrete brownfield work.
