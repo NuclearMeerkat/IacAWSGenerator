@@ -29,9 +29,12 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         var tokens = new TokenCount(0, 0);
         OrchestratorReply? reply = null;
 
-        for (var round = 0; round <= MaxClarificationRounds; round++)
+        // Reviewing an attempt gets one round, not three. The opening dialogue is where a
+        // conversation belongs; mid-run the user is waiting on a result and may have walked away.
+        var rounds = context.GateResults is null ? MaxClarificationRounds : 1;
+        for (var round = 0; round <= rounds; round++)
         {
-            var finalRound = round == MaxClarificationRounds;
+            var finalRound = round == rounds;
             var asked = await AskModelAsync(call, BuildFollowUpPrompt(context, conversation, finalRound), cancellationToken).ConfigureAwait(false);
             tokens = tokens.Plus(asked.Tokens);
             if (asked.Reply is null)
@@ -114,6 +117,7 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
     {
         var builder = new StringBuilder();
         TaskText.Append(builder, context);
+        AppendReview(builder, context);
         if (conversation.Count > 0)
         {
             builder.AppendLine().AppendLine("Conversation so far:");
@@ -129,6 +133,55 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// What an attempt produced, when there has been one.
+    /// </summary>
+    /// <remarks>
+    /// Gate results are the signal that this is a review rather than an opening: nothing can have
+    /// been checked before something was written. The orchestrator is the only agent that sees these
+    /// alongside the assumptions and the configuration, which is what lets it judge whether the plan
+    /// is wrong rather than merely unfinished.
+    /// </remarks>
+    private static void AppendReview(StringBuilder builder, AgentContext context)
+    {
+        if (context.GateResults is null)
+        {
+            return;
+        }
+
+        builder.AppendLine().AppendLine("Review: true");
+        builder.AppendLine();
+        builder.AppendLine("What the checks said:");
+        foreach (var result in context.GateResults)
+        {
+            builder.Append("- ").Append(result.GateName).Append(result.Passed ? ": passed" : ": failed").AppendLine();
+            foreach (var issue in result.Issues.Where(issue => issue.IsBlocking))
+            {
+                builder.Append("    ").Append(issue.File).Append(':').Append(issue.Line).Append(' ');
+                builder.Append(issue.RuleId).Append(": ").AppendLine(issue.Message);
+            }
+        }
+
+        if (context.Assumptions is { Count: > 0 })
+        {
+            builder.AppendLine().AppendLine("Assumed so far:");
+            foreach (var assumption in context.Assumptions)
+            {
+                builder.Append("- ").AppendLine(assumption);
+            }
+        }
+
+        if (context.Artifact is not null)
+        {
+            builder.AppendLine().AppendLine("The configuration as it stands:");
+            foreach (var file in context.Artifact.Files)
+            {
+                builder.AppendLine().Append("File ").Append(file.RelativePath).AppendLine(":");
+                builder.AppendLine(file.Content);
+            }
+        }
     }
 
     private static AgentResult Finish(

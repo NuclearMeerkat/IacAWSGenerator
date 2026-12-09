@@ -15,6 +15,12 @@ internal sealed class RepairLoop(
     IReadOnlyList<IRedactionRule> rules,
     IProcessRunner processRunner)
 {
+    /// <summary>
+    /// How many times one run may take a decision to the user mid-loop. Matches the opening
+    /// dialogue's own limit: by the third interruption the person has stopped watching.
+    /// </summary>
+    private const int MaxReviewQuestionRounds = 3;
+
     private readonly Redactor _redactor = new(rules);
     public async Task<RepairResult> RunAsync(
         PipelineProfile profile,
@@ -30,14 +36,38 @@ internal sealed class RepairLoop(
     {
         var developers = profile.Agents.Where(agent => agent.Role == AgentRole.Developer).ToList();
         var state = new RepairState([], [], null, 0, openingTokens, [], []);
+        var review = new OrchestratorReview(logger, MaxReviewQuestionRounds);
+        var newAssumptions = false;
         while (true)
         {
+            var reviewTokens = new TokenCount(0, 0);
+            if (OrchestratorReview.Warranted(state.Repairs, state.LastResults, newAssumptions, revisionAsked: false))
+            {
+                var reviewed = await review.RunAsync(
+                    profile,
+                    request,
+                    requirements,
+                    new Artifact(outputDirectory, state.Files),
+                    state.LastResults,
+                    assumptions,
+                    cancellationToken).ConfigureAwait(false);
+                requirements = reviewed.Requirements;
+                reviewTokens = reviewed.Tokens;
+                if (reviewed.NeedsHuman)
+                {
+                    await EscalationReport.WriteAsync(outputDirectory, RunOutcome.NeedsHuman, state.LastResults, state.Files, rules, cancellationToken).ConfigureAwait(false);
+                    return new RepairResult(RunOutcome.NeedsHuman, state.Files, state.SetAside.Count);
+                }
+            }
+
             // A toolbox per iteration, not per run: the call ceilings and the repeat suppression are
             // both meant to reset once the agent has actually changed something.
             var tools = Toolbox(request, outputDirectory);
+            var before = assumptions.Count;
             var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, cancellationToken).ConfigureAwait(false);
+            newAssumptions = assumptions.Count > before;
             state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, cancellationToken).ConfigureAwait(false);
-            RecordIteration(recorder, state, turn.IterationTokens, openingTokens, tools);
+            RecordIteration(recorder, state, Add(turn.IterationTokens, reviewTokens), openingTokens, tools);
             var next = DecideNext(state, loop);
             if (next == NextStep.Succeed)
             {
@@ -142,7 +172,7 @@ internal sealed class RepairLoop(
             WorkspaceFiles.ReplaceTerraformFiles(outputDirectory, writable, existing.Files);
         }
 
-        var measured = await RunGatesAsync(new Artifact(outputDirectory, writable), cancellationToken).ConfigureAwait(false);
+        var measured = await new GateRunner(gates, logger).RunAsync(new Artifact(outputDirectory, writable), cancellationToken).ConfigureAwait(false);
         var files = WorkspaceFiles.Read(outputDirectory, writable);
         var scoped = OwnershipGuard.Rescope(measured.Select(pass => pass.Result).ToList(), existing);
         var results = OwnershipGuard.WithOwnershipFailures(scoped.Results, existing, outputDirectory, refused);
@@ -236,38 +266,6 @@ internal sealed class RepairLoop(
         return result.Tokens ?? new TokenCount(0, 0);
     }
 
-    private async Task<IReadOnlyList<GatePass>> RunGatesAsync(Artifact artifact, CancellationToken cancellationToken)
-    {
-        var results = new List<GatePass>();
-        foreach (var gate in gates)
-        {
-            if (SkipInfracost(gate, results))
-            {
-                logger.LogInformation("Skipping infracost because validate failed.");
-                continue;
-            }
-
-            results.Add(await RunGateAsync(gate, artifact, cancellationToken).ConfigureAwait(false));
-        }
-
-        return results;
-    }
-
-    private static bool SkipInfracost(IGate gate, List<GatePass> results)
-    {
-        return gate.Name == KnownGates.Infracost
-            && results.Exists(pass => pass.Result.GateName == KnownGates.Validate && !pass.Result.Passed);
-    }
-
-    private async Task<GatePass> RunGateAsync(IGate gate, Artifact artifact, CancellationToken cancellationToken)
-    {
-        logger.LogInformation("Running gate {Gate}.", gate.Name);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var result = await gate.CheckAsync(artifact, cancellationToken).ConfigureAwait(false);
-        watch.Stop();
-        return new GatePass(result, watch.ElapsedMilliseconds);
-    }
-
     private static GateResult DeveloperFailure(string? failureMessage)
     {
         var message = failureMessage ?? "The developer returned no files.";
@@ -307,8 +305,6 @@ internal sealed class RepairLoop(
         /// <summary>Findings in files the run did not create. Reported, never repaired.</summary>
         public IReadOnlyList<GateIssue> SetAside { get; init; } = [];
     }
-
-    private readonly record struct GatePass(GateResult Result, long DurationMs);
 
     private sealed record DeveloperTurn(
         IReadOnlyList<GeneratedFile> Files,

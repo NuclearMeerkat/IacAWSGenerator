@@ -97,7 +97,7 @@ public sealed class PipelineRunner
         var assumptions = new List<string>();
         string? understood = null;
         var existing = ExistingSnapshot.Take(outputDirectory, workspace, request.Prompt, request.NamedAddresses);
-        if (!existing.IsEmpty && !await AgreedAsync(request, existing, assumptions, cancellationToken).ConfigureAwait(false))
+        if (!existing.IsEmpty && !await ExistingConsent.AgreedAsync(_interaction, _logger, request.AutoApprove, existing, assumptions, cancellationToken).ConfigureAwait(false))
         {
             recorder.SetExisting(existing, 0);
             recorder.AddAssumptions(assumptions);
@@ -113,56 +113,6 @@ public sealed class PipelineRunner
         {
             await WriteContextAsync(store, recorder.RunId, understood, assumptions).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>
-    /// Tells the user what is already in the directory and asks before adding to it.
-    /// </summary>
-    /// <remarks>
-    /// The consent is informational; the protection is <see cref="OwnershipGuard"/>, which is
-    /// host-enforced. That is why an unanswerable question proceeds rather than stops: with no
-    /// terminal there is nobody to ask, the ownership rules still hold, and refusing would make the
-    /// tool unusable from a script. An explicit refusal is honoured.
-    /// </remarks>
-    private async Task<bool> AgreedAsync(
-        GenerateRequest request,
-        ExistingConfiguration existing,
-        List<string> assumptions,
-        CancellationToken cancellationToken)
-    {
-        var summary = $"{Count(existing.Files.Count, "Terraform file")} and {Count(existing.Resources.Count, "declared address")}";
-        _logger.LogInformation("This directory already holds {Summary}.", summary);
-        assumptions.Add($"Extended an existing configuration: {summary}.");
-        if (request.AutoApprove)
-        {
-            return true;
-        }
-
-        var named = existing.Named.Count == 0
-            ? "Your request named none of them, so none will be changed."
-            : $"Your request named {string.Join(", ", existing.Named)}, so only those may change.";
-        var answer = await _interaction.AskAsync(
-            $"This directory already holds {summary}. {named} Nothing else will be modified or removed. Continue? [Y/n]",
-            cancellationToken).ConfigureAwait(false);
-        if (answer is null)
-        {
-            assumptions.Add("Nobody was available to confirm extending the existing configuration, so the run continued under the ownership rules.");
-            return true;
-        }
-
-        var declined = answer.Trim().StartsWith('n') || answer.Trim().StartsWith('N');
-        if (declined)
-        {
-            assumptions.Add("The user declined to extend the existing configuration.");
-        }
-
-        return !declined;
-    }
-
-    private static string Count(int value, string noun)
-    {
-        var plural = value == 1 ? noun : noun + "s";
-        return $"{value.ToString(System.Globalization.CultureInfo.InvariantCulture)} {plural}";
     }
 
     private async Task WriteContextAsync(ContextStore store, string runId, string? requirements, IReadOnlyList<string> assumptions)
