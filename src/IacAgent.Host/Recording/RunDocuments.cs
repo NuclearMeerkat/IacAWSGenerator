@@ -64,6 +64,9 @@ internal sealed class RunModelsDocument
     public required string Provider { get; init; }
 
     public required string Temperature { get; init; }
+
+    /// <summary>Whether tool calls are known to work on the strong model. <c>confirmed</c> or <c>unconfirmed</c>.</summary>
+    public string? FunctionCalling { get; init; }
 }
 
 internal sealed class RunToolsDocument

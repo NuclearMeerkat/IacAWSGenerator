@@ -1,5 +1,6 @@
 using IacAgent.Core;
 using IacAgent.Host.Configuration;
+using IacAgent.Host.Tools;
 
 using Microsoft.Extensions.Logging;
 
@@ -13,27 +14,37 @@ internal sealed class OpeningStage(ILogger logger)
         PipelineProfile profile,
         GenerateRequest request,
         List<string> assumptions,
+        Func<IAgent, IAgentTools?> toolsFor,
         CancellationToken cancellationToken)
     {
         string? requirements = null;
+        var briefs = new Dictionary<string, string>(StringComparer.Ordinal);
         var tokens = new TokenCount(0, 0);
         foreach (var agent in profile.Agents.Where(agent => agent.Role == AgentRole.Orchestrator))
         {
             logger.LogInformation("Running agent {Agent}.", agent.Name);
             var result = await agent.RunAsync(
-                new AgentContext(request.Prompt, request.AutoApprove, requirements, Assumptions: assumptions.ToList()),
+                new AgentContext(request.Prompt, request.AutoApprove, requirements, Assumptions: assumptions.ToList(), Tools: toolsFor(agent)),
                 cancellationToken).ConfigureAwait(false);
             assumptions.AddRange(result.Assumptions);
             tokens = Add(tokens, result.Tokens);
+            if (result.Briefs is not null)
+            {
+                foreach (var pair in result.Briefs)
+                {
+                    briefs[pair.Key] = pair.Value;
+                }
+            }
+
             if (result.Failed)
             {
                 assumptions.Add(result.FailureMessage ?? "The orchestrator failed.");
-                return new Opening(requirements, tokens, OpeningKind.Failed, result.FailureMessage);
+                return new Opening(requirements, tokens, OpeningKind.Failed, result.FailureMessage) { Briefs = briefs };
             }
 
             if (result.NeedsHuman)
             {
-                return new Opening(requirements, tokens, OpeningKind.NeedsHuman, result.FailureMessage);
+                return new Opening(requirements, tokens, OpeningKind.NeedsHuman, result.FailureMessage) { Briefs = briefs };
             }
 
             if (!string.IsNullOrWhiteSpace(result.RequirementsJson))
@@ -42,7 +53,7 @@ internal sealed class OpeningStage(ILogger logger)
             }
         }
 
-        return new Opening(requirements, tokens, OpeningKind.Continue, null);
+        return new Opening(requirements, tokens, OpeningKind.Continue, null) { Briefs = briefs };
     }
 
     /// <summary>Collects the advisors' notes. Advice adds no resources the requirements leave out.</summary>
@@ -52,6 +63,8 @@ internal sealed class OpeningStage(ILogger logger)
         string? requirements,
         List<string> assumptions,
         TokenCount tokens,
+        Func<IAgent, IAgentTools?> toolsFor,
+        IReadOnlyDictionary<string, string> briefs,
         CancellationToken cancellationToken)
     {
         var notes = new List<string>();
@@ -59,7 +72,13 @@ internal sealed class OpeningStage(ILogger logger)
         {
             logger.LogInformation("Running agent {Agent}.", agent.Name);
             var result = await agent.RunAsync(
-                new AgentContext(request.Prompt, request.AutoApprove, requirements, Assumptions: assumptions.ToList()),
+                new AgentContext(
+                    request.Prompt,
+                    request.AutoApprove,
+                    requirements,
+                    Assumptions: assumptions.ToList(),
+                    Brief: briefs.TryGetValue(agent.Name, out var brief) ? brief : null,
+                    Tools: toolsFor(agent)),
                 cancellationToken).ConfigureAwait(false);
             assumptions.AddRange(result.Assumptions);
             tokens = Add(tokens, result.Tokens);
@@ -85,6 +104,9 @@ internal enum OpeningKind
     Failed,
 }
 
-internal sealed record Opening(string? Requirements, TokenCount Tokens, OpeningKind Kind, string? FailureMessage);
+internal sealed record Opening(string? Requirements, TokenCount Tokens, OpeningKind Kind, string? FailureMessage)
+{
+    public IReadOnlyDictionary<string, string> Briefs { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+}
 
 internal sealed record Advised(string? Requirements, string? DesignNotes, TokenCount Tokens);

@@ -88,7 +88,7 @@ internal static class TerraformReply
         var (repaired, retryTokens) = await ChatText.CompleteAsync(
             call,
             systemPrompt,
-            "Reply with only the JSON object {\"files\":[{\"path\":\"main.tf\",\"content\":\"...\"}]}.\n\n" + text,
+            "The previous reply was not a files JSON object. Reply with only {\"files\":[{\"path\":\"main.tf\",\"content\":\"...\"}]}. Do not repeat the previous reply.",
             rules,
             cancellationToken).ConfigureAwait(false);
         tokens = tokens.Plus(retryTokens);

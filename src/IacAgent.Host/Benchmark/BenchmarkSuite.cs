@@ -1,6 +1,8 @@
 ﻿using System.Globalization;
 using System.Text.Json;
 
+using IacAgent.Core;
+
 namespace IacAgent.Host.Benchmark;
 
 internal sealed record BenchmarkModel(string Strong, string? Cheap);
@@ -20,7 +22,11 @@ internal sealed record BenchmarkModel(string Strong, string? Cheap);
 /// <param name="Tools">True to let the agents run the checkers themselves while drafting.</param>
 internal sealed record BenchmarkArm(string Name, string Profile, bool Ungated, bool Tools);
 
-internal sealed record BenchmarkTask(string Id, string Prompt, decimal? Budget, IReadOnlyList<IntentCheck>? Expect);
+internal sealed record BenchmarkTask(string Id, string Prompt, decimal? Budget, IReadOnlyList<IntentCheck>? Expect)
+{
+    /// <summary>Terraform already in the directory when the run starts. Empty for a greenfield task.</summary>
+    public IReadOnlyList<GeneratedFile> Seed { get; init; } = [];
+}
 
 internal sealed record BenchmarkSuite(
     string Name,
@@ -31,7 +37,8 @@ internal sealed record BenchmarkSuite(
     IReadOnlyList<string> Security,
     IReadOnlyList<int?> MaxRetries,
     int RunTimeoutMinutes,
-    IReadOnlyList<BenchmarkTask> Tasks)
+    IReadOnlyList<BenchmarkTask> Tasks,
+    IReadOnlyList<string> Scanners)
 {
     public static BenchmarkSuite Load(string json)
     {
@@ -62,7 +69,8 @@ internal sealed record BenchmarkSuite(
                 ReadSecurity(document.RootElement),
                 ReadMaxRetries(document.RootElement),
                 ReadTimeout(document.RootElement),
-                ReadTasks(document.RootElement));
+                ReadTasks(document.RootElement),
+                ReadScanners(document.RootElement));
         }
     }
 
@@ -285,10 +293,57 @@ internal sealed record BenchmarkSuite(
                 budget = parsed;
             }
 
-            tasks.Add(new BenchmarkTask(id, prompt, budget, IntentExpect.Read(item, id)));
+            tasks.Add(new BenchmarkTask(id, prompt, budget, IntentExpect.Read(item, id)) { Seed = ReadSeed(item, id) });
         }
 
         return tasks;
+    }
+
+    private static IReadOnlyList<string> ReadScanners(JsonElement root)
+    {
+        if (!root.TryGetProperty("scanners", out _))
+        {
+            return ["checkov"];
+        }
+
+        var values = ReadStrings(root, "scanners", "scanners must be a list of checkov or checkov+trivy.");
+        foreach (var value in values)
+        {
+            if (value is not ("checkov" or "checkov+trivy"))
+            {
+                throw new InvalidOperationException("scanners must be checkov or checkov+trivy.");
+            }
+        }
+
+        return values;
+    }
+
+    private static IReadOnlyList<GeneratedFile> ReadSeed(JsonElement item, string id)
+    {
+        if (!item.TryGetProperty("seed", out var seed))
+        {
+            return [];
+        }
+
+        if (seed.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException($"Task '{id}' has a seed that is not a list of files.");
+        }
+
+        var files = new List<GeneratedFile>();
+        foreach (var file in seed.EnumerateArray())
+        {
+            var path = ReadString(file, "path");
+            var content = file.TryGetProperty("content", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() : null;
+            if (string.IsNullOrWhiteSpace(path) || content is null || path.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(path))
+            {
+                throw new InvalidOperationException($"Task '{id}' has a seed file the suite cannot place.");
+            }
+
+            files.Add(new GeneratedFile(path.Replace('\\', '/'), content));
+        }
+
+        return files;
     }
 
     private static IReadOnlyList<string> ReadStrings(JsonElement root, string name, string error)

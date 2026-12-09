@@ -1,7 +1,7 @@
 ﻿using IacAgent.Core;
+using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
-using IacAgent.Host.Redaction;
 using IacAgent.Host.Terraform;
 using IacAgent.Host.Tools;
 
@@ -22,7 +22,6 @@ internal sealed class RepairLoop(
     /// </summary>
     private const int MaxReviewQuestionRounds = 3;
 
-    private readonly Redactor _redactor = new(rules);
     public async Task<RepairResult> RunAsync(
         PipelineProfile profile,
         GenerateRequest request,
@@ -33,7 +32,8 @@ internal sealed class RepairLoop(
         RunRecorder recorder,
         TokenCount openingTokens,
         LoopPolicy loop,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? briefs = null)
     {
         var developers = profile.Agents.Where(agent => agent.Role == AgentRole.Developer).ToList();
         var state = new RepairState([], [], null, 0, openingTokens, [], []);
@@ -63,18 +63,18 @@ internal sealed class RepairLoop(
 
             // A toolbox per iteration, not per run: the call ceilings and the repeat suppression are
             // both meant to reset once the agent has actually changed something.
-            var tools = Toolbox(request, outputDirectory);
+            var tools = Toolbox(developers.FirstOrDefault(), request, outputDirectory);
             var before = assumptions.Count;
-            var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, cancellationToken).ConfigureAwait(false);
+            var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
             newAssumptions = assumptions.Count > before;
-            state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, cancellationToken).ConfigureAwait(false);
+            state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, requirements, cancellationToken).ConfigureAwait(false);
             RecordIteration(recorder, state, Add(turn.IterationTokens, reviewTokens), openingTokens, tools);
             var next = request.Ungated ? NextStep.Succeed : DecideNext(state, loop);
             if (next == NextStep.Succeed)
             {
-                recorder.Include(await RunReviewerAsync(profile, request, outputDirectory, requirements, state, assumptions, cancellationToken).ConfigureAwait(false));
+                var kept = await AcceptAsync(profile, request, outputDirectory, requirements, state, assumptions, briefs, developers, recorder, cancellationToken).ConfigureAwait(false);
                 var outcome = request.Ungated ? RunOutcome.Emitted : RunOutcome.Succeeded;
-                return new RepairResult(outcome, state.Files, state.SetAside.Count);
+                return new RepairResult(outcome, kept.Files, kept.SetAside.Count);
             }
 
             if (next == NextStep.Stop)
@@ -92,16 +92,14 @@ internal sealed class RepairLoop(
     /// empty toolbox: nothing is attached to the request and nothing is said about tools in the
     /// prompt, so the arm is identical to the behaviour before tools existed.
     /// </summary>
-    private IAgentTools? Toolbox(GenerateRequest request, string outputDirectory)
+    private IAgentTools? Toolbox(IAgent? agent, GenerateRequest request, string outputDirectory)
     {
-        var policy = request.Tools.Only(
-            ToolPolicy.Names.Validate,
-            ToolPolicy.Names.ResourceSchema,
-            ToolPolicy.Names.ScanSecurity,
-            ToolPolicy.Names.ReadProjectFile);
-        return policy.Enabled
-            ? new AgentToolbox(gates, processRunner, outputDirectory, request.Existing, policy)
-            : null;
+        return agent is null ? null : RoleTools.Create(agent, request, outputDirectory, gates, processRunner);
+    }
+
+    private static string? BriefFor(IReadOnlyDictionary<string, string>? briefs, string agent)
+    {
+        return briefs is not null && briefs.TryGetValue(agent, out var brief) ? brief : null;
     }
 
     private async Task<DeveloperTurn> AskDeveloperAsync(
@@ -113,6 +111,7 @@ internal sealed class RepairLoop(
         List<string> assumptions,
         RepairState state,
         IAgentTools? tools,
+        string? brief,
         CancellationToken cancellationToken)
     {
         var context = RepairContext.ForDeveloper(
@@ -123,7 +122,8 @@ internal sealed class RepairLoop(
             state.Files,
             state.LastResults,
             state.Repairs,
-            tools);
+            tools,
+            brief);
         var iteration = new TokenCount(0, 0);
         var tokens = state.Tokens;
         var files = state.Files;
@@ -153,6 +153,7 @@ internal sealed class RepairLoop(
         RepairState state,
         DeveloperTurn turn,
         ExistingConfiguration existing,
+        string? requirements,
         CancellationToken cancellationToken)
     {
         if (turn.FailedWithoutFiles && state.Repairs > 0)
@@ -174,6 +175,7 @@ internal sealed class RepairLoop(
             WorkspaceFiles.ReplaceTerraformFiles(outputDirectory, writable, existing.Files);
         }
 
+        WriteUsage(outputDirectory, requirements);
         var measured = await new GateRunner(gates, logger).RunAsync(new Artifact(outputDirectory, writable), cancellationToken).ConfigureAwait(false);
         var files = WorkspaceFiles.Read(outputDirectory, writable);
         var scoped = OwnershipGuard.Rescope(measured.Select(pass => pass.Result).ToList(), existing);
@@ -248,31 +250,62 @@ internal sealed class RepairLoop(
         return outcome;
     }
 
-    private async Task<TokenCount> RunReviewerAsync(
+    /// <summary>
+    /// Reviewers see a passing attempt. One of them may ask for a single revision. If that revision
+    /// fails a gate, the files from the passing attempt are put back.
+    /// </summary>
+    private async Task<RepairState> AcceptAsync(
         PipelineProfile profile,
         GenerateRequest request,
         string outputDirectory,
         string? requirements,
         RepairState state,
         List<string> assumptions,
+        IReadOnlyDictionary<string, string>? briefs,
+        IReadOnlyList<IAgent> developers,
+        RunRecorder recorder,
         CancellationToken cancellationToken)
     {
-        var reviewer = profile.Agents.FirstOrDefault(agent => agent.Role == AgentRole.Reviewer);
-        if (reviewer is null || !state.LastResults.SelectMany(result => result.Issues).Any(issue => !issue.IsBlocking))
-        {
-            return new TokenCount(0, 0);
-        }
-
-        var result = await reviewer.RunAsync(
-            new AgentContext(request.Prompt, request.AutoApprove, requirements, new Artifact(outputDirectory, state.Files), state.LastResults),
+        var review = await new PostGateReview(logger, rules, processRunner, gates).RunAsync(
+            profile,
+            request,
+            outputDirectory,
+            requirements,
+            state.Files,
+            state.LastResults,
+            briefs,
             cancellationToken).ConfigureAwait(false);
-        assumptions.AddRange(result.Assumptions);
-        if (!string.IsNullOrWhiteSpace(result.Review))
+        recorder.Include(review.Tokens);
+        if (!review.RequestsRevision || request.Ungated || developers.Count == 0)
         {
-            await File.WriteAllTextAsync(Path.Combine(outputDirectory, "review.md"), _redactor.Redact(result.Review), cancellationToken).ConfigureAwait(false);
+            return state with { Tokens = Add(state.Tokens, review.Tokens) };
         }
 
-        return result.Tokens ?? new TokenCount(0, 0);
+        logger.LogInformation("A reviewer asked for one revision.");
+        var accepted = state;
+        var revising = state with { Repairs = Math.Max(state.Repairs, 1) };
+        var tools = Toolbox(developers[0], request, outputDirectory);
+        var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, review.Notes, assumptions, revising, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
+        var revised = await WriteAndCheckAsync(outputDirectory, revising, turn, request.Existing, requirements, cancellationToken).ConfigureAwait(false);
+        if (revised.LastResults.All(result => result.Passed))
+        {
+            RecordIteration(recorder, revised with { Repairs = state.Repairs + 1 }, turn.IterationTokens, new TokenCount(0, 0), tools);
+            return revised;
+        }
+
+        recorder.Include(turn.IterationTokens);
+
+        logger.LogInformation("The revision failed a gate. Restoring the last files that passed.");
+        WorkspaceFiles.ReplaceTerraformFiles(outputDirectory, accepted.Files, request.Existing.Files);
+        return accepted with { Tokens = revised.Tokens };
+    }
+
+    private void WriteUsage(string directory, string? requirements)
+    {
+        if (!InfracostUsage.TryWrite(directory, UsageLoad.FromRequirements(requirements)))
+        {
+            logger.LogInformation("No monthly load figure: a usage-metered resource has no load-table row.");
+        }
     }
 
     private static GateResult DeveloperFailure(string? failureMessage)

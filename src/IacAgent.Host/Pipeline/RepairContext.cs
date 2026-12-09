@@ -16,7 +16,8 @@ internal static class RepairContext
         IReadOnlyList<GeneratedFile> files,
         IReadOnlyList<GateResult> results,
         int repairs,
-        IAgentTools? tools = null)
+        IAgentTools? tools = null,
+        string? brief = null)
     {
         var failing = repairs == 0 ? null : FailingFiles(files, results);
         return new AgentContext(
@@ -28,6 +29,7 @@ internal static class RepairContext
             OtherFiles(files, failing),
             designNotes,
             Existing: request.Existing,
+            Brief: brief,
             Tools: tools);
     }
 

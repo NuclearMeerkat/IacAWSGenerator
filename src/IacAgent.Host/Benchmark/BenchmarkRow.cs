@@ -23,18 +23,35 @@ internal sealed record Combination(
     bool Verbose,
     string ToolVersion)
 {
+    /// <summary>Set when the suite compares more than one scanner, so the runs do not share a folder.</summary>
+    public string? ScannerFolder { get; init; }
+
+    /// <summary>True when this combination shows Trivy to the security reviewer.</summary>
+    public bool RevealTrivy { get; init; }
+
     /// <summary>The profile this arm runs.</summary>
     public string Profile => Arm.Profile;
 
-    public string Directory => Path.Combine(
-        Root,
-        Task.Id,
-        Arm.Name,
-        ModelFolder(),
-        Temperature,
-        Security,
-        MaxRepairIterations?.ToString(CultureInfo.InvariantCulture) ?? "default",
-        Repeat.ToString(CultureInfo.InvariantCulture));
+    public string Directory
+    {
+        get
+        {
+            var path = Path.Combine(
+                Root,
+                Task.Id,
+                Arm.Name,
+                ModelFolder(),
+                Temperature,
+                Security,
+                MaxRepairIterations?.ToString(CultureInfo.InvariantCulture) ?? "default");
+            if (ScannerFolder is not null)
+            {
+                path = Path.Combine(path, ScannerFolder);
+            }
+
+            return Path.Combine(path, Repeat.ToString(CultureInfo.InvariantCulture));
+        }
+    }
 
     public GenerateRequest Request()
     {
@@ -55,6 +72,7 @@ internal sealed record Combination(
         {
             Ungated = Arm.Ungated,
             Tools = Arm.Tools ? ToolPolicy.Default : ToolPolicy.Off,
+            RevealTrivy = RevealTrivy,
         };
     }
 

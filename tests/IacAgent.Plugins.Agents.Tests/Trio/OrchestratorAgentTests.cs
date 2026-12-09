@@ -159,6 +159,40 @@ public sealed class OrchestratorAgentTests
         Assert.Equal(3, client.Calls);
         Assert.True(result.Failed);
         Assert.Equal("The orchestrator did not return JSON.", result.FailureMessage);
+        Assert.DoesNotContain("not-json", client.Users[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_OutOfScope_FailsWithTheDeclineSentence()
+    {
+        const string reply = """{"assumptions":[],"questions":[],"scope":"out","decline":"This tool writes AWS infrastructure.","needsHuman":false,"requirements":{"summary":"no"}}""";
+        var result = await RunAsync(new ScriptedChatClient(reply), new ScriptedInteraction(), autoApprove: true);
+
+        Assert.True(result.Failed);
+        Assert.Equal("This tool writes AWS infrastructure.", result.FailureMessage);
+        Assert.Null(result.RequirementsJson);
+    }
+
+    [Fact]
+    public async Task RunAsync_PartialScope_KeepsTheRequirementsAndRecordsTheDecline()
+    {
+        const string reply = """{"assumptions":[],"questions":[],"scope":"partial","decline":"the React page","needsHuman":false,"requirements":{"summary":"bucket"}}""";
+        var result = await RunAsync(new ScriptedChatClient(reply), new ScriptedInteraction(), autoApprove: true);
+
+        Assert.False(result.Failed);
+        Assert.Contains("bucket", result.RequirementsJson, StringComparison.Ordinal);
+        Assert.Contains(result.Assumptions, assumption => assumption.Contains("React page", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_Briefs_AreReturnedForTheNamedAgent()
+    {
+        const string reply = """{"assumptions":[],"questions":[],"briefs":{"developer":"Write the queue only."},"needsHuman":false,"requirements":{"summary":"queue"}}""";
+        var client = new ScriptedChatClient(reply);
+        var result = await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.Equal("Write the queue only.", result.Briefs!["developer"]);
+        Assert.Contains("not a programming tool", client.LastSystem, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<AgentResult> RunAsync(

@@ -344,6 +344,7 @@ public sealed class RepairLoopTests
             await runner.RunAsync(RepairLoopFixture.Request(directory, maxRepairs: 0), CancellationToken.None);
             using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "run.json")));
 
+            Assert.Contains("functionCalling", json.RootElement.GetProperty("models").GetRawText(), StringComparison.Ordinal);
             Assert.Equal(6, json.RootElement.GetProperty("tokens").GetProperty("input").GetInt32());
             Assert.Equal(8, json.RootElement.GetProperty("tokens").GetProperty("output").GetInt32());
         }
@@ -445,6 +446,69 @@ public sealed class RepairLoopTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_RevisionFailsAGate_RestoresThePassingFiles()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var developer = new RevisionDeveloper();
+            var runner = RepairLoopFixture.CreateRunner(developer, new KeepGate(), reviewer: new ReviseReviewer());
+            var result = await runner.RunAsync(RepairLoopFixture.Request(directory), CancellationToken.None);
+
+            Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+            Assert.Equal(2, developer.Calls);
+            Assert.Contains("keep", await File.ReadAllTextAsync(Path.Combine(directory, "main.tf")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class RevisionDeveloper : IAgent
+    {
+        public int Calls { get; private set; }
+
+        public string Name => "developer";
+
+        public AgentRole Role => AgentRole.Developer;
+
+        public Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            Calls++;
+            var body = Calls == 1 ? "keep\n" : "broken\n";
+            return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", body)]));
+        }
+    }
+
+    private sealed class ReviseReviewer : IAgent
+    {
+        public string Name => "finops-explainer";
+
+        public AgentRole Role => AgentRole.Reviewer;
+
+        public Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentResult([], Review: "REVISE: drop it", RequestsRevision: true));
+        }
+    }
+
+    private sealed class KeepGate : IGate
+    {
+        public string Name => "content";
+
+        public int Order => 1;
+
+        public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
+        {
+            var content = artifact.Files.FirstOrDefault()?.Content ?? string.Empty;
+            var passed = content.Contains("keep", StringComparison.Ordinal);
+            IReadOnlyList<GateIssue> issues = passed ? [] : [new GateIssue("main.tf", 1, "rule", "HIGH", "lost")];
+            return Task.FromResult(new GateResult(Name, passed, issues));
         }
     }
 

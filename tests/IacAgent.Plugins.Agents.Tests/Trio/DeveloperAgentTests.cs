@@ -152,4 +152,20 @@ public sealed class DeveloperAgentTests
 
         Assert.Equal(2m, result.Tokens!.CostUsd);
     }
+
+    [Fact]
+    public async Task RunAsync_InvalidJson_RetryDoesNotEchoTheReply()
+    {
+        const string marker = "UNIQUE-MALFORMED-BODY";
+        var client = new ScriptedChatClient(marker, """{"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        var result = await developer.RunAsync(new AgentContext("hello", true), CancellationToken.None);
+
+        Assert.False(result.Failed);
+        Assert.Equal(2, client.Users.Count);
+        Assert.DoesNotContain(marker, client.Users[1], StringComparison.Ordinal);
+        Assert.Contains("5.0.0", client.LastSystem, StringComparison.Ordinal);
+    }
 }

@@ -25,12 +25,22 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
     }
 
     /// <summary>
-    /// No usage file is passed, so this is the fixed half of the monthly cost. That is deliberate: it
-    /// needs no declared load, and it prices a resource type nobody anticipated — an invented NAT
-    /// gateway shows its real charge without an entry in any table.
+    /// Prices the directory at the small load when every usage-metered type has a row. A metered type
+    /// with no row leaves the figure empty: zero would understate that type. A directory with no
+    /// metered type is the standing charge only.
     /// </summary>
     public async Task<decimal?> MonthlyFixedUsdAsync(string directory, CancellationToken cancellationToken)
     {
+        if (InfracostUsage.IsIncomplete(directory))
+        {
+            return null;
+        }
+
+        if (!InfracostUsage.HasProjectFile(directory))
+        {
+            InfracostUsage.TryWrite(directory, UsageLoad.Small);
+        }
+
         var output = await RunAsync(
             "infracost",
             ["scan", ".", "--json", "--currency", "USD", "--no-color"],

@@ -918,6 +918,20 @@ appetite. Items 5 and 6 are independent of 1 to 4 and can move if something else
     `BenchmarkCommand` reads `run.json` from `--out` and moving it would have broken the harness
     inside a change that altered the agents. Last because nothing depends on it.
 
+Done on `feat/agent-plan-eleven`, in this order, each with a test:
+
+1. `benchmarks/separating-suite.json`. A hello API scores 0. Two incomplete order desks score differently.
+2. A task `seed` is written before the run. Dropping the pre-existing bucket fails its check.
+3. Held-out scanner: Trivy stays off the developer. Suites opt in with `scanners: ["checkov", "checkov+trivy"]`. The default is checkov only, so existing suites do not show Trivy to anyone.
+4. An out-of-scope request stops the run with one sentence. The provider pin is 5.0.0 or newer. A bad developer reply is not sent back on the format retry.
+5. A usage file is written at the small tier unless requirements say `internal` or `busy`. A metered type with no row leaves the monthly figure empty.
+6. `doctor` reports function calling, and `run.json` records `models.functionCalling`.
+7. Reviewers run after a pass. One revision is allowed. A revision that fails a gate is discarded. FinOps is a reviewer.
+8. Tool grants follow the role matrix. The developer does not get `estimate_cost`.
+9. The orchestrator may return `briefs`. Each agent still sees the user's prompt.
+10. Trivy findings shown to the security reviewer are advisory. The access-block family collapses to one issue. Nothing in that list blocks.
+11. The run is copied to `.iacagent/runs/<runId>/`. `run.json` remains at the output root.
+
 Still out of scope: E-c, adopting live AWS resources that are not under Terraform.
 
 `AGENTS.md` section 2A keeps files near 300 lines. `PipelineRunner.cs` is already at 300, and step 4
@@ -1037,7 +1051,9 @@ run did not create.
 
 ### Still open
 
-- The held-out scanner question in section 10, which must be answered before step 7, not after.
+- Held-out scanner, decided: Trivy is never given to the developer. The security reviewer sees it
+  only when the suite lists `checkov+trivy`. The curated blocking list stays empty, so the repair
+  loop does not spend the signal. Scoring still runs Trivy for every arm.
 - For E-b, whether variable and output awareness is enough in pass one. `HclReader` already covers
   `resource`, `module`, `provider`, `locals` and `variable`; `data`, `output` and `terraform`
   (backend, `required_providers`) are missing and are the concrete brownfield work.

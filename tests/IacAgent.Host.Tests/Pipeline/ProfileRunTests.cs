@@ -102,7 +102,7 @@ public sealed class ProfileRunTests
         {
             "solo" => [Files],
             "trio" => [Requirements, Files],
-            _ => [Requirements, "One HTTP API and one Lambda.", "The Lambda is the only priced resource.", Files],
+            _ => [Requirements, "One HTTP API and one Lambda.", Files, "The Lambda is the only priced resource."],
         };
     }
 

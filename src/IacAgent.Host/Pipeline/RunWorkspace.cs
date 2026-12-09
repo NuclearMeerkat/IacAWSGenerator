@@ -25,6 +25,75 @@ internal static class RunWorkspace
         {
             CopyIfExists(workspace, outputDirectory, relative);
         }
+
+        CopyIfExists(workspace, outputDirectory, InfracostProject);
+        CopyIfExists(workspace, outputDirectory, InfracostUsageFile);
+        Archive(outputDirectory);
+    }
+
+    private const string InfracostProject = "infracost.yml";
+    private const string InfracostUsageFile = "infracost-usage.yml";
+
+    /// <summary>
+    /// Keeps a copy under <c>.iacagent/runs/&lt;runId&gt;/</c>. The copy at the output root stays,
+    /// because the benchmark reads <c>run.json</c> from there.
+    /// </summary>
+    private static void Archive(string outputDirectory)
+    {
+        var runJson = Path.Combine(outputDirectory, "run.json");
+        if (!File.Exists(runJson))
+        {
+            return;
+        }
+
+        string? runId;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(runJson));
+            runId = document.RootElement.TryGetProperty("runId", out var id) ? id.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(runId) || runId.IndexOfAny(['/', '\\', ':']) >= 0)
+        {
+            return;
+        }
+
+        var folder = ".iacagent/runs/" + runId;
+        CopyArchived(outputDirectory, folder, "run.json");
+        CopyArchived(outputDirectory, folder, "escalation.md");
+        CopyArchived(outputDirectory, folder, "review.md");
+        CopyArchived(outputDirectory, folder, InfracostProject);
+        CopyArchived(outputDirectory, folder, InfracostUsageFile);
+        foreach (var relative in ReadFiles(runJson))
+        {
+            CopyArchived(outputDirectory, folder, relative);
+        }
+    }
+
+    private static void CopyArchived(string outputDirectory, string folder, string relative)
+    {
+        if (!TryInside(outputDirectory, relative, out var source) || !File.Exists(source))
+        {
+            return;
+        }
+
+        var archived = folder + "/" + relative.Replace('\\', '/');
+        if (!TryInside(outputDirectory, archived, out var destination))
+        {
+            return;
+        }
+
+        var parent = Path.GetDirectoryName(destination);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        File.Copy(source, destination, overwrite: true);
     }
 
     public static void Delete(string workspace)

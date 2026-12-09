@@ -51,4 +51,10 @@ public sealed record GenerateRequest(
     /// today, by choosing a finding with <c>--fix</c>. Merged with whatever the prompt names.
     /// </summary>
     public IReadOnlyList<string> NamedAddresses { get; init; } = [];
+
+    /// <summary>
+    /// Gets whether the security reviewer is shown Trivy findings. Off by default, so the held-out
+    /// scanner stays held out unless a suite arm opts in with <c>checkov+trivy</c>.
+    /// </summary>
+    public bool RevealTrivy { get; init; }
 }

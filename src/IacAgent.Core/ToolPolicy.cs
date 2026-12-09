@@ -47,6 +47,7 @@ public sealed record ToolPolicy(IReadOnlyList<ToolLimit> Limits, int MaxTotalMs)
             new ToolLimit(Names.ResourceSchema, 8),
             new ToolLimit(Names.ScanSecurity, 1),
             new ToolLimit(Names.ReadProjectFile, 5),
+            new ToolLimit(Names.EstimateCost, 1),
         ],
         MaxTotalMs: 120_000);
 

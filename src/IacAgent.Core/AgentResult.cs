@@ -10,6 +10,9 @@ namespace IacAgent.Core;
 /// Set by a reviewer asking for one more developer pass. A reviewer has this one lever and no other:
 /// it can never accept a run, skip a gate, or downgrade a blocking finding.
 /// </param>
+/// <param name="Briefs">
+/// One task per agent, written by the orchestrator. Additive: each agent still sees the user's prompt.
+/// </param>
 public sealed record AgentResult(
     IReadOnlyList<string> Assumptions,
     string? RequirementsJson = null,
@@ -19,4 +22,5 @@ public sealed record AgentResult(
     bool Failed = false,
     string? FailureMessage = null,
     bool NeedsHuman = false,
-    bool RequestsRevision = false);
+    bool RequestsRevision = false,
+    IReadOnlyDictionary<string, string>? Briefs = null);

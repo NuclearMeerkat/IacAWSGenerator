@@ -3,6 +3,7 @@ using IacAgent.Host.Configuration;
 using IacAgent.Host.Doctor;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Terraform;
+using IacAgent.Host.Tools;
 
 using Microsoft.Extensions.Logging;
 
@@ -150,7 +151,8 @@ public sealed class PipelineRunner
             loop.MaxRepairIterations);
 
         var stage = new OpeningStage(_logger);
-        var opening = await stage.RunOrchestratorsAsync(profile, request, assumptions, cancellationToken).ConfigureAwait(false);
+        IAgentTools? ToolsFor(IAgent agent) => RoleTools.Create(agent, request, workspace, _gates, _processRunner);
+        var opening = await stage.RunOrchestratorsAsync(profile, request, assumptions, ToolsFor, cancellationToken).ConfigureAwait(false);
         understood(opening.Requirements);
         if (opening.Kind == OpeningKind.NeedsHuman)
         {
@@ -166,7 +168,7 @@ public sealed class PipelineRunner
             return await StopOpeningAsync(workspace, outputDirectory, assumptions, recorder, opening, cancellationToken).ConfigureAwait(false);
         }
 
-        var advised = await stage.RunAdvisorsAsync(profile, request, opening.Requirements, assumptions, opening.Tokens, cancellationToken).ConfigureAwait(false);
+        var advised = await stage.RunAdvisorsAsync(profile, request, opening.Requirements, assumptions, opening.Tokens, ToolsFor, opening.Briefs, cancellationToken).ConfigureAwait(false);
         var repair = await new RepairLoop(_gates, _logger, _rules, _processRunner).RunAsync(
             profile,
             request,
@@ -177,7 +179,8 @@ public sealed class PipelineRunner
             recorder,
             advised.Tokens,
             loop,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            opening.Briefs).ConfigureAwait(false);
         recorder.AddAssumptions(assumptions);
         recorder.SetFiles(repair.Files.Select(file => file.RelativePath));
         recorder.SetResources(TerraformResourceInventory.Count(repair.Files));

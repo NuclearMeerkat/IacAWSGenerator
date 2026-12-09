@@ -15,7 +15,8 @@
     strong: test-model,
     cheap: test-model,
     provider: openrouter,
-    temperature: 0.2
+    temperature: 0.2,
+    functionCalling: unconfirmed
   },
   tokens: {
     input: 0,

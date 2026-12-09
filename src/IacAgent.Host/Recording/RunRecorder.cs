@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using IacAgent.Core;
 using IacAgent.Host.Configuration;
+using IacAgent.Host.Doctor;
 using IacAgent.Host.Redaction;
 using IacAgent.Host.Terraform;
 
@@ -207,6 +208,7 @@ public sealed class RunRecorder : IRunRecorder
                 Cheap = string.IsNullOrWhiteSpace(_cheapModel) ? _request.ModelCheap ?? string.Empty : _cheapModel,
                 Provider = string.IsNullOrWhiteSpace(_request.Endpoint) ? "openrouter" : "local",
                 Temperature = _request.Temperature,
+                FunctionCalling = FunctionCalling.Label(_request.ModelStrong),
             },
             Tokens = new RunTokensDocument
             {

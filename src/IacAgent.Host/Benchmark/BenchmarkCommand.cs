@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using IacAgent.Core;
 
 using IacAgent.Host.Configuration;
+using IacAgent.Host.Doctor;
 using IacAgent.Host.Recording;
 
 namespace IacAgent.Host.Benchmark;
@@ -77,22 +78,29 @@ public static class BenchmarkCommand
                         {
                             foreach (var maxRetries in suite.MaxRetries)
                             {
-                                for (var repeat = 1; repeat <= suite.Repeat; repeat++)
+                                foreach (var scanner in suite.Scanners)
                                 {
-                                    yield return new Combination(
-                                        task,
-                                        arm,
-                                        model,
-                                        temperature,
-                                        security,
-                                        maxRetries,
-                                        suite.RunTimeoutMinutes,
-                                        repeat,
-                                        root,
-                                        endpoint,
-                                        maxTotalTokens,
-                                        verbose,
-                                        toolVersion);
+                                    for (var repeat = 1; repeat <= suite.Repeat; repeat++)
+                                    {
+                                        yield return new Combination(
+                                            task,
+                                            arm,
+                                            model,
+                                            temperature,
+                                            security,
+                                            maxRetries,
+                                            suite.RunTimeoutMinutes,
+                                            repeat,
+                                            root,
+                                            endpoint,
+                                            maxTotalTokens,
+                                            verbose,
+                                            toolVersion)
+                                        {
+                                            ScannerFolder = suite.Scanners.Count > 1 ? scanner : null,
+                                            RevealTrivy = scanner == "checkov+trivy",
+                                        };
+                                    }
                                 }
                             }
                         }
@@ -113,6 +121,7 @@ public static class BenchmarkCommand
         if (!SamePrompt(runJson, combination.Task.Prompt))
         {
             Directory.CreateDirectory(combination.Directory);
+            WriteSeed(combination);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (combination.TimeoutMinutes == 0)
             {
@@ -151,6 +160,28 @@ public static class BenchmarkCommand
 
         var scores = await ScanAsync(architecture, combination.Directory, document, cancellationToken).ConfigureAwait(false);
         return BenchmarkRow.Read(combination, document, scores);
+    }
+
+    private static void WriteSeed(Combination combination)
+    {
+        foreach (var file in combination.Task.Seed)
+        {
+            var relative = file.RelativePath.Replace('/', Path.DirectorySeparatorChar);
+            var destination = Path.GetFullPath(Path.Combine(combination.Directory, relative));
+            var root = Path.GetFullPath(combination.Directory + Path.DirectorySeparatorChar);
+            if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var parent = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            File.WriteAllText(destination, file.Content);
+        }
     }
 
     private static void AppendBenchLog(Combination combination, string message)
@@ -250,6 +281,7 @@ public static class BenchmarkCommand
                 Cheap = cheap,
                 Provider = string.IsNullOrWhiteSpace(combination.Endpoint) ? "openrouter" : "local",
                 Temperature = combination.Temperature,
+                FunctionCalling = FunctionCalling.Label(combination.Model.Strong),
             },
             Tokens = new RunTokensDocument(),
             Iterations = [],

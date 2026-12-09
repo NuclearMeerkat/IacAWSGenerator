@@ -22,7 +22,8 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
     public async Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var call = ChatCall.For(router, ModelTier.Strong);
+        var call = ChatCall.For(router, ModelTier.Strong).WithTools(context.Tools);
+        var systemPrompt = _prompt + ToolsText.Preamble(context.Tools);
         var conversation = new List<Exchange>();
         var assumed = new List<string>();
         var unanswered = false;
@@ -35,7 +36,7 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         for (var round = 0; round <= rounds; round++)
         {
             var finalRound = round == rounds;
-            var asked = await AskModelAsync(call, BuildFollowUpPrompt(context, conversation, finalRound), cancellationToken).ConfigureAwait(false);
+            var asked = await AskModelAsync(call, systemPrompt, BuildFollowUpPrompt(context, conversation, finalRound), cancellationToken).ConfigureAwait(false);
             tokens = tokens.Plus(asked.Tokens);
             if (asked.Reply is null)
             {
@@ -72,16 +73,21 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         return Finish(context, reply!, conversation, assumed, unanswered, tokens);
     }
 
-    private async Task<ModelTurn> AskModelAsync(ChatCall call, string user, CancellationToken cancellationToken)
+    private async Task<ModelTurn> AskModelAsync(ChatCall call, string systemPrompt, string user, CancellationToken cancellationToken)
     {
-        var (text, tokens) = await ChatText.CompleteAsync(call, _prompt, user, rules, cancellationToken).ConfigureAwait(false);
+        var (text, tokens) = await ChatText.CompleteAsync(call, systemPrompt, user, rules, cancellationToken).ConfigureAwait(false);
         var reply = ReadReply(text);
         if (reply is not null)
         {
             return new ModelTurn(reply, tokens);
         }
 
-        (text, var retryTokens) = await ChatText.CompleteAsync(call, _prompt, "Reply with only the JSON object.\n\n" + text, rules, cancellationToken).ConfigureAwait(false);
+        (text, var retryTokens) = await ChatText.CompleteAsync(
+            call,
+            systemPrompt,
+            "The previous reply was not the requirements JSON object. Reply with only that object. Do not repeat the previous reply.",
+            rules,
+            cancellationToken).ConfigureAwait(false);
         return new ModelTurn(ReadReply(text), tokens.Plus(retryTokens));
     }
 
@@ -195,12 +201,25 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         var assumptions = new List<string>(reply.Assumptions);
         assumptions.AddRange(conversation.Select(exchange => $"User was asked \"{exchange.Question}\" and answered \"{exchange.Answer}\"."));
         assumptions.AddRange(assumed.Select(question => $"Assumed a default for: {question}"));
-        if (reply.NeedsHuman && (context.AutoApprove || unanswered))
+        if (string.Equals(reply.Scope, "out", StringComparison.OrdinalIgnoreCase))
         {
-            return new AgentResult(assumptions, reply.Requirements, Tokens: tokens, NeedsHuman: true, FailureMessage: "A decision needs a person.");
+            var sentence = string.IsNullOrWhiteSpace(reply.Decline)
+                ? "This tool writes AWS infrastructure, and the request does not ask for any."
+                : reply.Decline.Trim();
+            return new AgentResult(assumptions, Tokens: tokens, Failed: true, FailureMessage: sentence);
         }
 
-        return new AgentResult(assumptions, reply.Requirements, Tokens: tokens);
+        if (string.Equals(reply.Scope, "partial", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(reply.Decline))
+        {
+            assumptions.Add("Not built, because it is not AWS infrastructure: " + reply.Decline.Trim());
+        }
+
+        if (reply.NeedsHuman && (context.AutoApprove || unanswered))
+        {
+            return new AgentResult(assumptions, reply.Requirements, Tokens: tokens, NeedsHuman: true, FailureMessage: "A decision needs a person.", Briefs: reply.Briefs);
+        }
+
+        return new AgentResult(assumptions, reply.Requirements, Tokens: tokens, Briefs: reply.Briefs);
     }
 
     private static OrchestratorReply? ReadReply(string text)
@@ -216,7 +235,41 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         var advice = root.TryGetProperty("advice", out var adviceElement) && adviceElement.ValueKind == JsonValueKind.String
             ? adviceElement.GetString() ?? string.Empty
             : string.Empty;
-        return new OrchestratorReply(ReadStrings(root, "assumptions"), ReadStrings(root, "questions"), advice, ReadNeedsHuman(root), requirements);
+        return new OrchestratorReply(
+            ReadStrings(root, "assumptions"),
+            ReadStrings(root, "questions"),
+            advice,
+            ReadNeedsHuman(root),
+            requirements,
+            ReadString(root, "scope") ?? "in",
+            ReadString(root, "decline") ?? string.Empty,
+            ReadBriefs(root));
+    }
+
+    private static string? ReadString(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String
+            ? property.GetString()
+            : null;
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadBriefs(JsonElement root)
+    {
+        if (!root.TryGetProperty("briefs", out var briefs) || briefs.ValueKind != JsonValueKind.Object)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var property in briefs.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+            {
+                map[property.Name] = property.Value.GetString()!.Trim();
+            }
+        }
+
+        return map;
     }
 
     private static bool ReadNeedsHuman(JsonElement element)
@@ -272,7 +325,10 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         IReadOnlyList<string> Questions,
         string Advice,
         bool NeedsHuman,
-        string Requirements);
+        string Requirements,
+        string Scope,
+        string Decline,
+        IReadOnlyDictionary<string, string> Briefs);
 
     private sealed record ModelTurn(OrchestratorReply? Reply, TokenCount Tokens);
 

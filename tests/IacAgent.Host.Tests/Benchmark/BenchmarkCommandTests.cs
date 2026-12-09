@@ -727,6 +727,76 @@ public sealed class BenchmarkCommandTests
         return fields.ToArray();
     }
 
+    [Fact]
+    public async Task RunAsync_Seed_IsOnDiskBeforeTheRun()
+    {
+        const string suite = """
+            {
+              "name": "seeded",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "tasks": [{
+                "id": "keep",
+                "prompt": "add a queue",
+                "seed": [{ "path": "existing.tf", "content": "resource \"aws_s3_bucket\" \"logs\" {}\n" }]
+              }]
+            }
+            """;
+        string? seen = null;
+        try
+        {
+            await BenchmarkCommand.RunAsync(suite, null, null, null, false, "test", (request, _, token) =>
+            {
+                seen = File.ReadAllText(Path.Combine(request.OutputDirectory, "existing.tf"));
+                return Pipeline(new FileAgent()).RunAsync(request, token);
+            }, CancellationToken.None);
+
+            Assert.Contains("aws_s3_bucket", seen, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_TwoScanners_ShowsTrivyOnOneArmOnly()
+    {
+        const string suite = """
+            {
+              "name": "scanners",
+              "repeat": 1,
+              "profiles": ["solo"],
+              "models": [{ "strong": "m" }],
+              "temperatures": [0],
+              "security": ["baseline"],
+              "scanners": ["checkov", "checkov+trivy"],
+              "tasks": [{ "id": "hello", "prompt": "hello" }]
+            }
+            """;
+        var requests = new List<GenerateRequest>();
+        try
+        {
+            await BenchmarkCommand.RunAsync(suite, null, null, null, false, "test", (request, _, token) =>
+            {
+                requests.Add(request);
+                return Pipeline(new FileAgent()).RunAsync(request, token);
+            }, CancellationToken.None);
+
+            Assert.Equal(2, requests.Count);
+            Assert.Equal(1, requests.Count(request => request.RevealTrivy));
+            Assert.Contains("checkov+trivy", requests.Single(request => request.RevealTrivy).OutputDirectory, StringComparison.Ordinal);
+            Assert.DoesNotContain("checkov+trivy", requests.Single(request => !request.RevealTrivy).OutputDirectory, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteBench();
+        }
+    }
+
     private static PipelineRunner Pipeline(IAgent agent, IGate? gate = null)
     {
         var services = new ServiceCollection().BuildServiceProvider();
