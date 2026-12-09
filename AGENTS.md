@@ -1,4 +1,4 @@
-# AGENTS.md — IacAgent
+﻿# AGENTS.md — IacAgent
 
 Instructions for the AI coding assistant working on this repository. Read this whole file before writing code. Follow it literally. When something is unclear or missing, ask the user instead of guessing.
 
@@ -376,20 +376,23 @@ The Phase 0 attempt is in `docs/aot-notes.md` (blocked by a missing C++ linker).
 
 ## 10. Current state
 
-Steps 0–12 of section 11 are done; step 13 (Orchestrator clarification dialogue) is open. `generate`, `doctor`, `review`, and `bench` are on `main`. 105 tests pass, the build has no warnings, and `dotnet format` is clean.
+Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `feat/agent-context`, not yet on `main`. 418 tests pass, the build has no warnings, and `dotnet format` is clean.
 
 Working:
 
-- Profiles `solo`, `trio`, and `full`. Gates are validate, Checkov (`baseline` or `strict`), and Infracost when `--budget` is set.
-- `run.json` schema version 2, including a crash or cancellation. Cost comes from `iacagent.json` `pricing` when the provider does not report it.
-- The benchmark suite is `benchmarks/hello-suite.json`. The static-website task was replaced with a private versioned bucket, because a public website fails baseline checks that a model can only silence by adding CloudFront.
-- The intent-check spike recommends no intent gate. See `docs/intent-check-spike.md`.
+- Commands: `generate` (including `--fix <id>`), `init`, `analyse`, `review`, `bench`, and `doctor`. `doctor` makes one short paid call to check that the strong model calls tools.
+- Profiles `solo`, `trio`, `full`, and `analyse` (no developer). Gates are validate, Checkov (`baseline` or `strict`), and Infracost when `--budget` is set. Trivy is held out: it never reaches the developer and is used only for scoring and, on `checkov+trivy` suites, for the security reviewer.
+- The project context lives in `.iacagent/`. Pre-existing Terraform is a frozen snapshot with ownership rules, and every run is archived under `.iacagent/runs/<runId>/`.
+- Reviewers run after a passing attempt and may request one revision. A revision that fails a gate is discarded.
+- `run.json` schema version 3. Outcomes include `Emitted` (`--ungated`) and `Declined` (exit 13, the request is not AWS infrastructure).
+- Benchmark arms: solo ungated, trio ungated, full without tools, full with tools. Suites are in `benchmarks/`; `separating-suite.json` holds the harder tasks. `results.csv` reports `monthlyFixedUsd` (standing charge) and `monthlyLoadUsd` (small reference load) separately.
 
 Still open:
 
+- No live suite has run on the latest code, and the full four-arm comparison has not run. The thesis cannot use numbers until both have.
+- Deferred findings are in `docs/backlog.md`.
 - Native AOT is blocked by a missing C++ linker. See `docs/aot-notes.md`.
-- The suites run `openai/gpt-4.1-mini` ($0.40 input and $1.60 output per million tokens, OpenRouter headline on 1 Dec 2026). The DeepSeek V4.1 Flash row remains ($0.0507 and $0.2028 on 15 Nov 2026). Cached input is not priced separately.
-- A live `bench` run is required before the thesis uses the numbers. Every task has a budget, so Infracost must be logged in.
+- Prices: `openai/gpt-4.1-mini` $0.40 input and $1.60 output per million tokens (OpenRouter, 1 Dec 2026); DeepSeek V4.1 Flash $0.0507 and $0.2028 (15 Nov 2026). Cached input is not priced separately. Every task has a budget, so Infracost must be logged in.
 
 ---
 
