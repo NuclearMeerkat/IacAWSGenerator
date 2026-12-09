@@ -16,6 +16,11 @@ namespace IacAgent.Core;
 /// <param name="Assumptions">Every choice declared so far this run, by any agent.</param>
 /// <param name="Cost">Monthly cost at the declared load, for the agent that explains cost.</param>
 /// <param name="Advisory">Findings that do not block, for the agent that reviews them.</param>
+/// <param name="Tools">
+/// The checkers this agent may run while drafting, bound by the host to one workspace and one
+/// iteration. Null when tools are off, which is what makes that arm a true control: nothing is
+/// attached to the request and nothing is said about tools in the prompt.
+/// </param>
 public sealed record AgentContext(
     string Prompt,
     bool AutoApprove,
@@ -28,4 +33,5 @@ public sealed record AgentContext(
     ExistingConfiguration? Existing = null,
     IReadOnlyList<string>? Assumptions = null,
     CostBreakdown? Cost = null,
-    IReadOnlyList<GateIssue>? Advisory = null);
+    IReadOnlyList<GateIssue>? Advisory = null,
+    IAgentTools? Tools = null);

@@ -2,6 +2,7 @@ using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Redaction;
+using IacAgent.Host.Tools;
 
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +28,10 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
         var state = new RepairState([], [], null, 0, openingTokens, [], []);
         while (true)
         {
-            var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, cancellationToken).ConfigureAwait(false);
+            // A toolbox per iteration, not per run: the call ceilings and the repeat suppression are
+            // both meant to reset once the agent has actually changed something.
+            var tools = Toolbox(request, outputDirectory);
+            var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, cancellationToken).ConfigureAwait(false);
             state = await WriteAndCheckAsync(outputDirectory, state, turn, cancellationToken).ConfigureAwait(false);
             RecordIteration(recorder, state, turn.IterationTokens, openingTokens);
             var next = DecideNext(state, loop);
@@ -47,6 +51,23 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
         }
     }
 
+    /// <summary>
+    /// The developer's tools for one iteration, or null when the run has them off. Null rather than an
+    /// empty toolbox: nothing is attached to the request and nothing is said about tools in the
+    /// prompt, so the arm is identical to the behaviour before tools existed.
+    /// </summary>
+    private IAgentTools? Toolbox(GenerateRequest request, string outputDirectory)
+    {
+        var policy = request.Tools.Only(
+            ToolPolicy.Names.Validate,
+            ToolPolicy.Names.ResourceSchema,
+            ToolPolicy.Names.ScanSecurity,
+            ToolPolicy.Names.ReadProjectFile);
+        return policy.Enabled
+            ? new AgentToolbox(gates, outputDirectory, request.Existing, policy)
+            : null;
+    }
+
     private async Task<DeveloperTurn> AskDeveloperAsync(
         IReadOnlyList<IAgent> developers,
         GenerateRequest request,
@@ -55,6 +76,7 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
         string? designNotes,
         List<string> assumptions,
         RepairState state,
+        IAgentTools? tools,
         CancellationToken cancellationToken)
     {
         var context = RepairContext.ForDeveloper(
@@ -64,7 +86,8 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
             designNotes,
             state.Files,
             state.LastResults,
-            state.Repairs);
+            state.Repairs,
+            tools);
         var iteration = new TokenCount(0, 0);
         var tokens = state.Tokens;
         var files = state.Files;

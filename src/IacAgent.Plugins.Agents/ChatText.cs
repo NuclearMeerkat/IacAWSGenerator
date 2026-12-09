@@ -14,6 +14,27 @@ internal readonly record struct ChatCall(IChatClient Client, IModelRouter Router
         ArgumentNullException.ThrowIfNull(router);
         return new ChatCall(router.GetClient(tier), router, router.GetModelId(tier), router.CreateChatOptions());
     }
+
+    /// <summary>
+    /// The same call with the agent's tools attached, and a client that will run them.
+    /// </summary>
+    /// <remarks>
+    /// With no tools this returns the call unchanged — not a call with an empty tool list and not a
+    /// wrapped client. The arm where tools are off has to be byte-identical to the behaviour before
+    /// tools existed, or it is not a control.
+    /// </remarks>
+    public ChatCall WithTools(IAgentTools? tools)
+    {
+        var functions = ToolFunctions.For(tools);
+        if (functions is null)
+        {
+            return this;
+        }
+
+        var options = Options is null ? new ChatOptions() : Options.Clone();
+        options.Tools = functions;
+        return this with { Client = Client.AsBuilder().UseFunctionInvocation().Build(), Options = options };
+    }
 }
 
 internal static class ChatText

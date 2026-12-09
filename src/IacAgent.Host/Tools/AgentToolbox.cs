@@ -54,6 +54,9 @@ internal sealed class AgentToolbox : IAgentTools
     public IReadOnlyList<string> Available => _policy.Limits.Select(limit => limit.Tool).ToList();
 
     /// <inheritdoc />
+    public ToolPolicy Policy => _policy;
+
+    /// <inheritdoc />
     public Task<ToolResult> ValidateAsync(CancellationToken cancellationToken)
     {
         return _ledger.RunAsync(

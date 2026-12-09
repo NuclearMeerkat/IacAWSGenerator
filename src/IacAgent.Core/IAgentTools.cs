@@ -39,6 +39,13 @@ public interface IAgentTools
     /// <summary>Gets the names of the tools this agent may call.</summary>
     IReadOnlyList<string> Available { get; }
 
+    /// <summary>
+    /// Gets the budget being enforced, so the instructions an agent is given can be rendered from the
+    /// same numbers the host applies. A prompt that states a limit of its own drifts from the limit
+    /// in force, which is the defect <see cref="KnownGates"/> exists to prevent elsewhere.
+    /// </summary>
+    ToolPolicy Policy { get; }
+
     /// <summary>Validates the draft as it currently stands on disk.</summary>
     Task<ToolResult> ValidateAsync(CancellationToken cancellationToken);
 

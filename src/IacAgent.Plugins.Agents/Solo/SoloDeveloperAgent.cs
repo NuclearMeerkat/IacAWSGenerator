@@ -18,8 +18,8 @@ internal sealed class SoloDeveloperAgent(IModelRouter router, IEnumerable<IRedac
     {
         ArgumentNullException.ThrowIfNull(context);
         return TerraformReply.WriteAsync(
-            ChatCall.For(router, ModelTier.Strong),
-            _prompt,
+            ChatCall.For(router, ModelTier.Strong).WithTools(context.Tools),
+            _prompt + ToolsText.Preamble(context.Tools),
             TerraformReply.UserMessage(context),
             rules,
             cancellationToken);

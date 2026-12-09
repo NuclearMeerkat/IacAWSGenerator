@@ -3,7 +3,6 @@ using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Terraform;
 
-
 namespace IacAgent.Host.Pipeline;
 
 /// <summary>Builds the developer context for a first write or a repair.</summary>
@@ -16,7 +15,8 @@ internal static class RepairContext
         string? designNotes,
         IReadOnlyList<GeneratedFile> files,
         IReadOnlyList<GateResult> results,
-        int repairs)
+        int repairs,
+        IAgentTools? tools = null)
     {
         var failing = repairs == 0 ? null : FailingFiles(files, results);
         return new AgentContext(
@@ -26,7 +26,8 @@ internal static class RepairContext
             failing is null ? null : new Artifact(directory, failing),
             repairs == 0 ? null : results,
             OtherFiles(files, failing),
-            designNotes);
+            designNotes,
+            Tools: tools);
     }
 
     private static IReadOnlyList<string>? OtherFiles(IReadOnlyList<GeneratedFile> files, IReadOnlyList<GeneratedFile>? failing)
