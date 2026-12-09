@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 3,
+  "runId": "3d4e0bc7-3f7d-4159-9996-f1199f41cbfa",
+  "startedAtUtc": "2026-12-09T12:05:19.819Z",
+  "durationMs": 37038,
+  "profile": "solo",
+  "prompt": "API Gateway with a Lambda function in Python that returns hello",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B5b02a3d98005a157a5cd92143a298bdcc0bc61c9",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2"
+  },
+  "tokens": {
+    "input": 283,
+    "output": 1241,
+    "decodeMs": 8248
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 17459
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 12,
+          "blockingCount": 0,
+          "durationMs": 5450
+        }
+      ],
+      "tokens": {
+        "input": 283,
+        "output": 1241,
+        "decodeMs": 8248
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 12,
+      "costUsd": 0.0020988
+    }
+  ],
+  "files": [
+    "handler.py",
+    "main.tf"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 1,
+      "aws_api_gateway_rest_api": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "AWS provider pinned to version 4.54.0",
+    "Lambda runtime python3.9",
+    "Lambda handler file named handler.py with function handler",
+    "API Gateway REST API with proxy integration to Lambda",
+    "Tags Name and Project set to \u0027hello-api\u0027"
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0020988
+}

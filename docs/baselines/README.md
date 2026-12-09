@@ -39,3 +39,35 @@ forward comparisons should start. Keep this one as the record of how the instrum
 `sQuality` was 0.90 against within-profile noise reaching 2.70, and `sIntent` sat at its ceiling —
 so this task cannot separate the profiles, and a harder one is needed before the table can referee
 any change to the agents.
+
+---
+
+## `2026-12-09-arms-smoke/`
+
+Four runs on `hello-lambda`, one per arm, on the branch that rebuilt the agents. Run 9 December
+2026. **A harness check, not a result:** one run per arm, one task, one model, one temperature.
+
+**Code:** `44597ea`, *test: add a four-arm smoke suite*.
+
+**What it was for.** The first use of the four-arm comparison — one agent with nothing, three agents
+with nothing, the full pipeline, the full pipeline without tools — and the first ungated measurement
+the project has ever taken. The question was whether an ungated arm produces a complete row, since
+its gate verdicts are recorded rather than acted on.
+
+It does. Every column is populated for the ungated arms, Trivy and Checkov included. `solo` emitted
+Terraform that validate rejects and therefore has `sFunc` 0, an empty `sQuality` rather than a zero,
+and no monthly cost, because invalid HCL cannot be priced.
+
+**Why it is not evidence.** Three of the four arms scored identically at 96.7, so the task could not
+separate them — the same ceiling that made the December numbers unreadable. Two things in it are
+worth testing properly rather than believing:
+
+- `trio` passed validate first time with no gates at all, at a third of the tokens of the same
+  pipeline with gates. If that holds, coordination rather than the gates is what made it work, and
+  the gate was a receipt.
+- the tools arm took three iterations and 21,716 input tokens against 1,765 for the same arm without
+  them, for identical quality. That is the second independent observation of tools costing more than
+  they save.
+
+Both are single runs. The real measurement is `upload-inbox-arms.json` at three repeats.
+

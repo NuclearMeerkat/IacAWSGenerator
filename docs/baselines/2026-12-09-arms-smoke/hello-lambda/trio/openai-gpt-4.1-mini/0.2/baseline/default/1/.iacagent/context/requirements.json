@@ -1,0 +1,1 @@
+{"summary":"Create an AWS API Gateway REST API with a Lambda function in Python that returns 'hello'.","region":"us-east-1","resources":["aws_lambda_function","aws_api_gateway_rest_api","aws_api_gateway_resource","aws_api_gateway_method","aws_api_gateway_integration","aws_lambda_permission"]}

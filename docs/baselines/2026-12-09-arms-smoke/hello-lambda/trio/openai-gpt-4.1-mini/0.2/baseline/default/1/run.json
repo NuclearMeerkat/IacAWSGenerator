@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 3,
+  "runId": "22afd3cc-e691-4bee-bae0-bda95b5397d1",
+  "startedAtUtc": "2026-12-09T12:06:03.107Z",
+  "durationMs": 65362,
+  "profile": "trio",
+  "prompt": "API Gateway with a Lambda function in Python that returns hello",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B5b02a3d98005a157a5cd92143a298bdcc0bc61c9",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2"
+  },
+  "tokens": {
+    "input": 1297,
+    "output": 1633,
+    "decodeMs": 13826
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 18426
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 9,
+          "blockingCount": 0,
+          "durationMs": 5407
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 20764
+        }
+      ],
+      "tokens": {
+        "input": 1297,
+        "output": 1633,
+        "decodeMs": 13826
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 9,
+      "costUsd": 0.0031316
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 8,
+    "types": {
+      "aws_api_gateway_integration": 1,
+      "aws_api_gateway_method": 1,
+      "aws_api_gateway_resource": 1,
+      "aws_api_gateway_rest_api": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "Use us-east-1 as the default region.",
+    "Lambda function runtime is Python 3.9.",
+    "Lambda function code is a simple inline hello world handler.",
+    "API Gateway is REST API (not HTTP API)."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0031316
+}
