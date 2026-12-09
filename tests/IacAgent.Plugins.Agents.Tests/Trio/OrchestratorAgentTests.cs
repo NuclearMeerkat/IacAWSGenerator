@@ -72,15 +72,58 @@ public sealed class OrchestratorAgentTests
         Assert.False(result.Declined);
     }
 
+    private const string Undecided = """{"assumptions":[],"questions":["Which database engine?"],"needsHuman":true,"requirements":{"summary":"choose a database"}}""";
+
     [Fact]
-    public async Task RunAsync_AutoApproveNeedsHuman_StopsForAPerson()
+    public async Task RunAsync_AutoApproveNeedsHumanTwice_StopsForAPerson()
     {
         var interaction = new ScriptedInteraction();
-        var client = new ScriptedChatClient("""{"assumptions":[],"questions":[],"needsHuman":true,"requirements":{"summary":"choose a database"}}""");
+        var client = new ScriptedChatClient(Undecided, Undecided);
         var result = await RunAsync(client, interaction, autoApprove: true);
 
         Assert.Empty(interaction.Questions);
+        Assert.Equal(2, client.Calls);
         Assert.True(result.NeedsHuman);
+    }
+
+    /// <summary>
+    /// In auto mode nobody can answer, so a decision left for a person goes back to the orchestrator
+    /// once, saying plainly that it is now its own, and naming the decision it flagged.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_AutoApproveNeedsHuman_TellsTheOrchestratorToDecide()
+    {
+        var interaction = new ScriptedInteraction();
+        var client = new ScriptedChatClient(
+            Undecided,
+            """{"assumptions":["Decided without a person: DynamoDB, because the request stores small records."],"questions":[],"needsHuman":false,"requirements":{"summary":"dynamodb"}}""");
+        var result = await RunAsync(client, interaction, autoApprove: true);
+
+        Assert.Empty(interaction.Questions);
+        Assert.Contains("Decide yourself: true", client.Users[1], StringComparison.Ordinal);
+        Assert.Contains("Which database engine?", client.Users[1], StringComparison.Ordinal);
+        Assert.False(result.NeedsHuman);
+        Assert.Contains("dynamodb", result.RequirementsJson, StringComparison.Ordinal);
+        Assert.Contains(result.Assumptions, assumption => assumption.StartsWith("Decided without a person:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_SystemPrompt_SaysWhatDecideYourselfMeans()
+    {
+        var client = new ScriptedChatClient(Revised);
+        await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.Contains("`Decide yourself: true`", client.LastSystem!, StringComparison.Ordinal);
+        Assert.Contains("The decision is yours to make now.", client.LastSystem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_InteractiveNeedsHuman_DoesNotTellTheOrchestratorToDecide()
+    {
+        var client = new ScriptedChatClient("""{"assumptions":[],"questions":[],"needsHuman":true,"requirements":{"summary":"x"}}""");
+        await RunAsync(client, new ScriptedInteraction(), autoApprove: false);
+
+        Assert.Equal(1, client.Calls);
     }
 
     [Fact]

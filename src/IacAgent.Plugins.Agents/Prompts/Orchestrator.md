@@ -10,7 +10,9 @@ If an answer changes direction, update the requirements and ask only about what 
 
 When the input says `Final round: true`, return `questions: []` and choose defaults for anything still open.
 
-Set needsHuman to true only when you cannot choose a safe default. Otherwise set it to false. In auto mode nobody can answer and needsHuman ends the run for good, so decide everything you can yourself and record it as an assumption; set needsHuman only when every reading of the request would be unsafe to build.
+Set needsHuman to true only when you cannot choose a safe default. Otherwise set it to false. In auto mode nobody can answer, so decide everything you can yourself and record it as an assumption; set needsHuman only when every reading of the request would be unsafe to build.
+
+When the input says `Decide yourself: true`, you asked for a person and none is available. The decision is yours to make now. Choose the safest option that still builds what the request asks for, write it into `requirements`, add an assumption that starts with "Decided without a person:" and names the choice and the reason, and set needsHuman to false. Keep needsHuman true only if every option would be unsafe to build.
 
 ## Load
 

@@ -70,7 +70,39 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
             }
         }
 
-        return Finish(context, reply!, conversation, assumed, unanswered, tokens);
+        if (reply!.NeedsHuman && context.AutoApprove)
+        {
+            var decided = await AskModelAsync(call, systemPrompt, BuildDecidePrompt(context, conversation, reply), cancellationToken).ConfigureAwait(false);
+            tokens = tokens.Plus(decided.Tokens);
+            reply = decided.Reply ?? reply;
+        }
+
+        return Finish(context, reply, conversation, assumed, unanswered, tokens);
+    }
+
+    /// <summary>
+    /// The second chance an auto-mode run gets before a decision stops it.
+    /// </summary>
+    /// <remarks>
+    /// In auto mode nobody can answer, so a decision flagged for a person is still a decision this
+    /// agent has to take. A prompt rule saying so was not enough: in the pilot a review set needsHuman
+    /// over a missing archive and ended the run. A call has no history, so the decision it flagged is
+    /// restated here.
+    /// </remarks>
+    private static string BuildDecidePrompt(AgentContext context, IReadOnlyList<Exchange> conversation, OrchestratorReply flagged)
+    {
+        var builder = new StringBuilder(BuildFollowUpPrompt(context, conversation, finalRound: true));
+        builder.AppendLine().AppendLine("Decide yourself: true");
+        if (flagged.Questions.Count > 0)
+        {
+            builder.AppendLine("The decision you left for a person:");
+            foreach (var question in flagged.Questions)
+            {
+                builder.Append("- ").AppendLine(question);
+            }
+        }
+
+        return builder.ToString();
     }
 
     private async Task<ModelTurn> AskModelAsync(ChatCall call, string systemPrompt, string user, CancellationToken cancellationToken)

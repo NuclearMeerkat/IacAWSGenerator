@@ -54,7 +54,15 @@ internal sealed class RepairLoop(
                     cancellationToken).ConfigureAwait(false);
                 requirements = reviewed.Requirements;
                 reviewTokens = reviewed.Tokens;
-                if (reviewed.NeedsHuman)
+                // In auto mode the orchestrator has already been told the decision is its own. If it
+                // still will not take it, the developer has attempts left and nobody can answer, so
+                // the run goes on with the plan as it stands and says so. Interactive runs stop.
+                if (reviewed.NeedsHuman && request.AutoApprove)
+                {
+                    logger.LogWarning("The review asked for a person in auto mode; continuing with the current plan.");
+                    assumptions.Add(UndecidedInAutoMode);
+                }
+                else if (reviewed.NeedsHuman)
                 {
                     await EscalationReport.WriteAsync(outputDirectory, RunOutcome.NeedsHuman, state.LastResults, state.Files, rules, cancellationToken).ConfigureAwait(false);
                     return new RepairResult(RunOutcome.NeedsHuman, state.Files, state.SetAside.Count);
@@ -200,6 +208,10 @@ internal sealed class RepairLoop(
             SetAside = scoped.SetAside,
         };
     }
+
+    /// <summary>Recorded when a review in auto mode still asked for a person after being told to decide.</summary>
+    internal const string UndecidedInAutoMode =
+        "The review asked for a person after being told to decide, and nobody can answer in auto mode, so the run continued with the plan as it stood.";
 
     private static void RecordIteration(
         RunRecorder recorder,
