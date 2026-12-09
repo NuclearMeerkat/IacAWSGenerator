@@ -21,12 +21,56 @@ internal static class WorkspaceFiles
         return merged.Values.ToList();
     }
 
-    public static void ReplaceTerraformFiles(string directory, IReadOnlyList<GeneratedFile> files)
+    /// <summary>
+    /// Copies the Terraform that was already in <paramref name="source"/> into the workspace, so the
+    /// gates see one configuration rather than half of one.
+    /// </summary>
+    /// <remarks>
+    /// Without this, <c>terraform validate</c> would fail on every reference into the user's own
+    /// files — a <c>var.environment</c> they declared, a bucket the new code attaches a policy to.
+    /// The copies are never published back: <see cref="RunWorkspace.Publish"/> copies only the paths
+    /// the run recorded, so the originals are left exactly as they were.
+    /// </remarks>
+    public static void Seed(string workspace, string source, IReadOnlyList<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        Directory.CreateDirectory(workspace);
+        foreach (var relative in files)
+        {
+            var from = Resolve(source, relative);
+            var to = Resolve(workspace, relative);
+            if (from is null || to is null || !File.Exists(from))
+            {
+                continue;
+            }
+
+            var parent = Path.GetDirectoryName(to);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            File.Copy(from, to, overwrite: true);
+        }
+    }
+
+    /// <summary>Writes the run's files, deleting the ones it wrote before and keeping everything else.</summary>
+    /// <param name="directory">The workspace.</param>
+    /// <param name="files">What the run has written so far.</param>
+    /// <param name="keep">
+    /// Paths that existed before the run. Deleting these would be data loss, and they are present
+    /// only because the gates need them to resolve references.
+    /// </param>
+    public static void ReplaceTerraformFiles(string directory, IReadOnlyList<GeneratedFile> files, IReadOnlyList<string>? keep = null)
     {
         Directory.CreateDirectory(directory);
+        var protectedPaths = (keep ?? []).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var existing in Directory.EnumerateFiles(directory, "*.tf"))
         {
-            File.Delete(existing);
+            if (!protectedPaths.Contains(Key(Path.GetFileName(existing))))
+            {
+                File.Delete(existing);
+            }
         }
 
         foreach (var file in files)

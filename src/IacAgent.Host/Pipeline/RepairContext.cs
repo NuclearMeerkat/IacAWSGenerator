@@ -27,6 +27,7 @@ internal static class RepairContext
             repairs == 0 ? null : results,
             OtherFiles(files, failing),
             designNotes,
+            Existing: request.Existing,
             Tools: tools);
     }
 

@@ -36,7 +36,7 @@ internal sealed class RepairLoop(
             // both meant to reset once the agent has actually changed something.
             var tools = Toolbox(request, outputDirectory);
             var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, cancellationToken).ConfigureAwait(false);
-            state = await WriteAndCheckAsync(outputDirectory, state, turn, cancellationToken).ConfigureAwait(false);
+            state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, cancellationToken).ConfigureAwait(false);
             RecordIteration(recorder, state, turn.IterationTokens, openingTokens);
             var next = DecideNext(state, loop);
             if (next == NextStep.Succeed)
@@ -120,6 +120,7 @@ internal sealed class RepairLoop(
         string outputDirectory,
         RepairState state,
         DeveloperTurn turn,
+        ExistingConfiguration existing,
         CancellationToken cancellationToken)
     {
         if (turn.FailedWithoutFiles && state.Repairs > 0)
@@ -135,14 +136,23 @@ internal sealed class RepairLoop(
             return state with { Files = turn.Files, LastResults = [failure], IterationResults = [failure], Tokens = turn.TotalTokens, GateDurations = [] };
         }
 
-        if (turn.Files.Count > 0)
+        var (writable, refused) = OwnershipGuard.Filter(turn.Files, existing, outputDirectory);
+        if (writable.Count > 0)
         {
-            WorkspaceFiles.ReplaceTerraformFiles(outputDirectory, turn.Files);
+            WorkspaceFiles.ReplaceTerraformFiles(outputDirectory, writable, existing.Files);
         }
 
-        var measured = await RunGatesAsync(new Artifact(outputDirectory, turn.Files), cancellationToken).ConfigureAwait(false);
-        var files = WorkspaceFiles.Read(outputDirectory, turn.Files);
-        var results = measured.Select(pass => pass.Result).ToList();
+        var measured = await RunGatesAsync(new Artifact(outputDirectory, writable), cancellationToken).ConfigureAwait(false);
+        var files = WorkspaceFiles.Read(outputDirectory, writable);
+        var scoped = OwnershipGuard.Rescope(measured.Select(pass => pass.Result).ToList(), existing);
+        var results = OwnershipGuard.WithOwnershipFailures(scoped.Results, existing, outputDirectory, refused);
+        if (scoped.SetAside.Count > 0)
+        {
+            logger.LogInformation(
+                "{Count} findings are in files this run did not create. Reported, not repaired.",
+                scoped.SetAside.Count);
+        }
+
         return state with
         {
             Files = files,
@@ -150,6 +160,7 @@ internal sealed class RepairLoop(
             IterationResults = results,
             Tokens = turn.TotalTokens,
             GateDurations = measured.Select(pass => pass.DurationMs).ToList(),
+            SetAside = scoped.SetAside,
         };
     }
 
@@ -286,7 +297,11 @@ internal sealed class RepairLoop(
         int Repairs,
         TokenCount Tokens,
         IReadOnlyList<long> GateDurations,
-        IReadOnlyList<GateResult> IterationResults);
+        IReadOnlyList<GateResult> IterationResults)
+    {
+        /// <summary>Findings in files the run did not create. Reported, never repaired.</summary>
+        public IReadOnlyList<GateIssue> SetAside { get; init; } = [];
+    }
 
     private readonly record struct GatePass(GateResult Result, long DurationMs);
 

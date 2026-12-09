@@ -92,9 +92,19 @@ public sealed class PipelineRunner
         var store = ContextStore.For(outputDirectory, _rules);
         var assumptions = new List<string>();
         string? understood = null;
+        var existing = ExistingSnapshot.Take(outputDirectory, workspace, request.Prompt);
+        if (!existing.IsEmpty)
+        {
+            _logger.LogInformation(
+                "This directory already holds {Files} Terraform files and {Resources} resources. The run will not change them unless the request named them.",
+                existing.Files.Count,
+                existing.Resources.Count);
+            assumptions.Add($"Extended an existing configuration of {existing.Resources.Count} declared addresses in {existing.Files.Count} files.");
+        }
+
         try
         {
-            return await StagesAsync(request, profile, workspace, outputDirectory, recorder, assumptions, result => understood = result, cancellationToken).ConfigureAwait(false);
+            return await StagesAsync(request with { Existing = existing }, profile, workspace, outputDirectory, recorder, assumptions, result => understood = result, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

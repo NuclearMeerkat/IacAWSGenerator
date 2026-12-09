@@ -35,6 +35,20 @@ internal static class RunWorkspace
         }
     }
 
+    /// <summary>
+    /// The paths a previous run recorded in <paramref name="directory"/>, or none when there was no
+    /// previous run.
+    /// </summary>
+    /// <remarks>
+    /// These were written by this tool, so a later run owns them. Treating them as pre-existing would
+    /// mean re-running <c>generate</c> in the same directory refused to regenerate its own output.
+    /// </remarks>
+    public static IReadOnlyList<string> PreviouslyWritten(string directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        return ReadFiles(Path.Combine(directory, "run.json"));
+    }
+
     private static IReadOnlyList<string> ReadFiles(string runJsonPath)
     {
         if (!File.Exists(runJsonPath))
