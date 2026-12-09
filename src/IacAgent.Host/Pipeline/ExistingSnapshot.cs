@@ -20,7 +20,11 @@ internal static class ExistingSnapshot
     /// the new run owns them. Counting them as somebody else's work would mean a second
     /// <c>generate</c> in the same directory refused to regenerate what the first one wrote.
     /// </remarks>
-    public static ExistingConfiguration Take(string outputDirectory, string workspace, string prompt)
+    public static ExistingConfiguration Take(
+        string outputDirectory,
+        string workspace,
+        string prompt,
+        IReadOnlyList<string>? authorised = null)
     {
         ArgumentNullException.ThrowIfNull(outputDirectory);
         ArgumentNullException.ThrowIfNull(workspace);
@@ -42,7 +46,11 @@ internal static class ExistingSnapshot
         }
 
         var addresses = Declared(outputDirectory, theirs);
-        var snapshot = new ExistingConfiguration(theirs, addresses, Named(addresses, prompt));
+        var named = Named(addresses, prompt)
+            .Concat((authorised ?? []).Where(address => addresses.Contains(address, StringComparer.Ordinal)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var snapshot = new ExistingConfiguration(theirs, addresses, named);
         WorkspaceFiles.Seed(workspace, outputDirectory, theirs);
         return snapshot;
     }

@@ -96,7 +96,7 @@ public sealed class PipelineRunner
         var store = ContextStore.For(outputDirectory, _rules);
         var assumptions = new List<string>();
         string? understood = null;
-        var existing = ExistingSnapshot.Take(outputDirectory, workspace, request.Prompt);
+        var existing = ExistingSnapshot.Take(outputDirectory, workspace, request.Prompt, request.NamedAddresses);
         if (!existing.IsEmpty && !await AgreedAsync(request, existing, assumptions, cancellationToken).ConfigureAwait(false))
         {
             recorder.SetExisting(existing, 0);

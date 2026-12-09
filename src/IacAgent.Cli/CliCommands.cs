@@ -97,10 +97,18 @@ internal static class CliCommands
         return parseResult.GetValue(argument) ?? string.Empty;
     }
 
+    /// <summary>The finding id to act on, or null for an ordinary prompt.</summary>
+    public static string? ReadFix(ParseResult parseResult)
+    {
+        var command = (Command)parseResult.CommandResult.Command;
+        return ReadString(parseResult, Find<string>(command, "--fix"));
+    }
+
     private static Command CreateGenerate(Func<ParseResult, CancellationToken, Task<int>> generate)
     {
         var command = new Command("generate", "Run a profile, the gates, and write run.json.");
-        command.Arguments.Add(new Argument<string>("prompt") { Description = "What to generate." });
+        command.Arguments.Add(new Argument<string>("prompt") { Description = "What to generate. Omit it when using --fix.", Arity = ArgumentArity.ZeroOrOne });
+        command.Options.Add(new Option<string>("--fix") { Description = "Act on a finding id from the last analyse, such as F2." });
         command.Options.Add(new Option<string>("--profile") { Description = "Profile name. Defaults to trio." });
         command.Options.Add(new Option<string>("--out") { Description = "Output directory. Defaults to ./out." });
         command.Options.Add(new Option<string>("--model-strong") { Description = "Strong-tier model id." });

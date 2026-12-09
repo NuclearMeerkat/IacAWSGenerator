@@ -32,4 +32,10 @@ public sealed record GenerateRequest(
 
     /// <summary>Gets what the directory held before the run.</summary>
     public ExistingConfiguration Existing { get; init; } = ExistingConfiguration.None;
+
+    /// <summary>
+    /// Addresses the user authorised changing by some means other than naming them in the prompt —
+    /// today, by choosing a finding with <c>--fix</c>. Merged with whatever the prompt names.
+    /// </summary>
+    public IReadOnlyList<string> NamedAddresses { get; init; } = [];
 }

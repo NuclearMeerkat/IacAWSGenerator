@@ -52,9 +52,26 @@ public static class Application
         }
 
         var prompt = CliCommands.ReadPrompt(parseResult);
+        IReadOnlyList<string> authorised = [];
+        var findingId = CliCommands.ReadFix(parseResult);
+        if (findingId is not null)
+        {
+            // A finding reaches the orchestrator as a request, never as a patch, so the
+            // plan-implement-gate path is the same one an ordinary prompt takes.
+            var fix = FixReader.Read(settings.OutputDirectory, findingId);
+            if (fix.Request is null)
+            {
+                Console.Error.WriteLine(fix.Problem);
+                return ExitCodes.ConfigError;
+            }
+
+            prompt = string.IsNullOrWhiteSpace(prompt) ? fix.Request.Prompt : fix.Request.Prompt + " " + prompt;
+            authorised = fix.Request.Named;
+        }
+
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            Console.Error.WriteLine("A prompt is required.");
+            Console.Error.WriteLine("Pass a prompt, or --fix with a finding id from the last analyse.");
             return ExitCodes.ConfigError;
         }
 
@@ -82,6 +99,7 @@ public static class Application
                 settings.Temperature)
             {
                 Tools = settings.Tools ? ToolPolicy.Default : ToolPolicy.Off,
+                NamedAddresses = authorised,
             },
             cancellationToken).ConfigureAwait(false);
         GenerateConsole.Write(result.Outcome, result.OutputDirectory);
