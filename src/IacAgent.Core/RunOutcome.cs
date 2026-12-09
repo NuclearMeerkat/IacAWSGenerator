@@ -12,6 +12,12 @@ public enum RunOutcome
     /// that it passed.
     /// </summary>
     Emitted,
+
+    /// <summary>
+    /// The request was not AWS infrastructure and the tool said so in one sentence. Not a gate failure:
+    /// no gate ran, and counting it as one would put "out of scope" on the same scale as "broken".
+    /// </summary>
+    Declined,
     GateFailed,
     BudgetExceeded,
     NeedsHuman,

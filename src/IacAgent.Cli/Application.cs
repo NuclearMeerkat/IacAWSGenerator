@@ -103,7 +103,7 @@ public static class Application
                 NamedAddresses = authorised,
             },
             cancellationToken).ConfigureAwait(false);
-        GenerateConsole.Write(result.Outcome, result.OutputDirectory);
+        GenerateConsole.Write(result.Outcome, result.OutputDirectory, result.Message);
         return ExitCodes.For(result.Outcome);
     }
 

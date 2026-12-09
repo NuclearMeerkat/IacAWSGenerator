@@ -163,6 +163,18 @@ public sealed class PipelineRunner
             return new PipelineResult(RunOutcome.NeedsHuman, outputDirectory);
         }
 
+        if (opening.Kind == OpeningKind.Declined)
+        {
+            // One sentence and stop: no gate ran, so there is no escalation to write.
+            var sentence = opening.FailureMessage ?? "This tool writes AWS infrastructure, and the request does not ask for any.";
+            recorder.RecordIteration(new IterationRecord(1, [], opening.Tokens));
+            recorder.AddAssumptions(assumptions);
+            recorder.SetError(sentence);
+            await recorder.WriteAsync(workspace, RunOutcome.Declined, cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("Run finished with {Outcome}.", RunOutcome.Declined);
+            return new PipelineResult(RunOutcome.Declined, outputDirectory, sentence);
+        }
+
         if (opening.Kind == OpeningKind.Failed)
         {
             return await StopOpeningAsync(workspace, outputDirectory, assumptions, recorder, opening, cancellationToken).ConfigureAwait(false);

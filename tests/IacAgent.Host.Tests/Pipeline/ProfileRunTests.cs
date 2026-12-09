@@ -84,6 +84,43 @@ public sealed class ProfileRunTests
         }
     }
 
+    /// <summary>
+    /// Out of scope is not a gate failure: no gate ran. It used to go through the failed-orchestrator
+    /// path and come out as GateFailed with exit 10 and an escalation report.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_Declined_StopsWithOneSentenceAndNoEscalation()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var runner = new PipelineRunner(
+                new ProfileCatalog([new DecliningProfile()]),
+                [],
+                new ServiceCollection().BuildServiceProvider(),
+                NullLogger<PipelineRunner>.Instance,
+                new FixedRouter(new ScriptedChatClient()),
+                [],
+                new QuietProcessRunner(),
+                new TestInteraction());
+
+            var result = await runner.RunAsync(Request(directory, "declining"), CancellationToken.None);
+
+            Assert.Equal(RunOutcome.Declined, result.Outcome);
+            Assert.Equal(ExitCodes.Declined, ExitCodes.For(result.Outcome));
+            Assert.Equal(DecliningAgent.Sentence, result.Message);
+            Assert.False(File.Exists(Path.Combine(directory, "escalation.md")));
+            Assert.False(File.Exists(Path.Combine(directory, "main.tf")));
+            var run = await File.ReadAllTextAsync(Path.Combine(directory, "run.json"));
+            Assert.Contains("\"outcome\": \"Declined\"", run, StringComparison.Ordinal);
+            Assert.Contains(DecliningAgent.Sentence, run, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static PipelineRunner CreateRunner(string profile)
     {
         var services = new ServiceCollection();
@@ -109,6 +146,30 @@ public sealed class ProfileRunTests
     private static GenerateRequest Request(string directory, string profile)
     {
         return new GenerateRequest("hello", profile, directory, "test-model", null, null, 1, null, true);
+    }
+
+    private sealed class DecliningProfile : IProfileDefinition
+    {
+        public string Name => "declining";
+
+        public PipelineProfile Build(IServiceProvider services)
+        {
+            return new PipelineProfile(Name, [new DecliningAgent(), new FailIfCalledAgent()], new LoopPolicy());
+        }
+    }
+
+    private sealed class DecliningAgent : IAgent
+    {
+        public const string Sentence = "This tool writes AWS infrastructure; a sorting algorithm is application code.";
+
+        public string Name => "declining";
+
+        public AgentRole Role => AgentRole.Orchestrator;
+
+        public Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentResult([], FailureMessage: Sentence, Declined: true));
+        }
     }
 
     private sealed class HumanProfile : IProfileDefinition

@@ -295,6 +295,7 @@ public sealed class PipelineRunnerTests
         Assert.Equal(10, ExitCodes.For(RunOutcome.GateFailed));
         Assert.Equal(11, ExitCodes.For(RunOutcome.BudgetExceeded));
         Assert.Equal(12, ExitCodes.For(RunOutcome.NeedsHuman));
+        Assert.Equal(13, ExitCodes.For(RunOutcome.Declined));
         Assert.Equal(20, ExitCodes.For(RunOutcome.ConfigError));
         Assert.Equal(1, ExitCodes.For(RunOutcome.Error));
         Assert.Equal(1, ExitCodes.For(RunOutcome.Cancelled));

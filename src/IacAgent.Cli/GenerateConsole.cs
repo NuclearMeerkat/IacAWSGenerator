@@ -6,12 +6,16 @@ namespace IacAgent.Cli;
 
 internal static class GenerateConsole
 {
-    public static void Write(RunOutcome outcome, string outputDirectory)
+    public static void Write(RunOutcome outcome, string outputDirectory, string? message = null)
     {
         var runPath = Path.Combine(outputDirectory, "run.json");
         if (outcome == RunOutcome.Succeeded)
         {
             AnsiConsole.MarkupLine("[green]Gates passed.[/]");
+        }
+        else if (outcome == RunOutcome.Declined)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(message ?? "This tool writes AWS infrastructure, and the request does not ask for any.")}[/]");
         }
         else if (outcome == RunOutcome.Emitted)
         {

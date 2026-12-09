@@ -207,7 +207,7 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
             var sentence = string.IsNullOrWhiteSpace(reply.Decline)
                 ? "This tool writes AWS infrastructure, and the request does not ask for any."
                 : reply.Decline.Trim();
-            return new AgentResult(assumptions, Tokens: tokens, Failed: true, FailureMessage: sentence);
+            return new AgentResult(assumptions, Tokens: tokens, FailureMessage: sentence, Declined: true);
         }
 
         if (string.Equals(reply.Scope, "partial", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(reply.Decline))

@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
 namespace IacAgent.Plugins.Agents.Tests.Trio;
 
@@ -35,6 +35,29 @@ public sealed class OrchestratorAgentTests
         Assert.Empty(interaction.Questions);
         Assert.Contains(result.Assumptions, assumption => assumption == "Assumed a default for: Which region?");
         Assert.Contains("offset", result.RequirementsJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_ScopeOut_DeclinesWithTheSentenceAndDoesNotFail()
+    {
+        var client = new ScriptedChatClient("""{"assumptions":[],"questions":[],"scope":"out","decline":"This tool writes AWS infrastructure; a sorting algorithm is application code.","requirements":{}}""");
+
+        var result = await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.True(result.Declined);
+        Assert.False(result.Failed);
+        Assert.Equal("This tool writes AWS infrastructure; a sorting algorithm is application code.", result.FailureMessage);
+        Assert.Null(result.RequirementsJson);
+    }
+
+    [Fact]
+    public async Task RunAsync_ScopeIn_IsNotDeclined()
+    {
+        var client = new ScriptedChatClient("""{"assumptions":[],"questions":[],"scope":"in","requirements":{"summary":"bucket"}}""");
+
+        var result = await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.False(result.Declined);
     }
 
     [Fact]
@@ -160,17 +183,6 @@ public sealed class OrchestratorAgentTests
         Assert.True(result.Failed);
         Assert.Equal("The orchestrator did not return JSON.", result.FailureMessage);
         Assert.DoesNotContain("not-json", client.Users[^1], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task RunAsync_OutOfScope_FailsWithTheDeclineSentence()
-    {
-        const string reply = """{"assumptions":[],"questions":[],"scope":"out","decline":"This tool writes AWS infrastructure.","needsHuman":false,"requirements":{"summary":"no"}}""";
-        var result = await RunAsync(new ScriptedChatClient(reply), new ScriptedInteraction(), autoApprove: true);
-
-        Assert.True(result.Failed);
-        Assert.Equal("This tool writes AWS infrastructure.", result.FailureMessage);
-        Assert.Null(result.RequirementsJson);
     }
 
     [Fact]

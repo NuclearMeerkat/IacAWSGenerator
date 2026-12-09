@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Tools;
 
@@ -34,6 +34,11 @@ internal sealed class OpeningStage(ILogger logger)
                 {
                     briefs[pair.Key] = pair.Value;
                 }
+            }
+
+            if (result.Declined)
+            {
+                return new Opening(requirements, tokens, OpeningKind.Declined, result.FailureMessage) { Briefs = briefs };
             }
 
             if (result.Failed)
@@ -102,6 +107,7 @@ internal enum OpeningKind
     Continue,
     NeedsHuman,
     Failed,
+    Declined,
 }
 
 internal sealed record Opening(string? Requirements, TokenCount Tokens, OpeningKind Kind, string? FailureMessage)

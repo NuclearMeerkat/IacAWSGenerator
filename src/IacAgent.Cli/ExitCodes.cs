@@ -20,6 +20,9 @@ public static class ExitCodes
     /// <summary>The run needs a human decision.</summary>
     public const int NeedsHuman = 12;
 
+    /// <summary>The request is not AWS infrastructure, and the tool declined it.</summary>
+    public const int Declined = 13;
+
     /// <summary>Configuration or a required prerequisite is missing.</summary>
     public const int ConfigError = 20;
 
@@ -35,6 +38,7 @@ public static class ExitCodes
             RunOutcome.GateFailed => GateFailed,
             RunOutcome.BudgetExceeded => BudgetExceeded,
             RunOutcome.NeedsHuman => NeedsHuman,
+            RunOutcome.Declined => Declined,
             RunOutcome.ConfigError => ConfigError,
             RunOutcome.Error => Unexpected,
             RunOutcome.Cancelled => Unexpected,

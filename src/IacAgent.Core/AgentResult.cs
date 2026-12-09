@@ -1,4 +1,4 @@
-namespace IacAgent.Core;
+﻿namespace IacAgent.Core;
 
 /// <summary>What an agent decided during one invocation.</summary>
 /// <param name="Assumptions">
@@ -9,6 +9,10 @@ namespace IacAgent.Core;
 /// <param name="RequestsRevision">
 /// Set by a reviewer asking for one more developer pass. A reviewer has this one lever and no other:
 /// it can never accept a run, skip a gate, or downgrade a blocking finding.
+/// </param>
+/// <param name="Declined">
+/// The request is not AWS infrastructure, and <c>FailureMessage</c> is the one sentence saying so.
+/// Distinct from <c>Failed</c>: nothing went wrong, the tool was asked for something it does not do.
 /// </param>
 /// <param name="Briefs">
 /// One task per agent, written by the orchestrator. Additive: each agent still sees the user's prompt.
@@ -23,4 +27,5 @@ public sealed record AgentResult(
     string? FailureMessage = null,
     bool NeedsHuman = false,
     bool RequestsRevision = false,
-    IReadOnlyDictionary<string, string>? Briefs = null);
+    IReadOnlyDictionary<string, string>? Briefs = null,
+    bool Declined = false);

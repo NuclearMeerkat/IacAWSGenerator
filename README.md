@@ -73,7 +73,7 @@ A task may set `expect`, a list of checks against the generated `.tf` files and 
 
 `temperatures` is a list of numbers from 0 to 2, or the string `none` for a model that rejects the parameter. `maxRetries`, for example `[0, 3]`, is another combination. It is a folder after the security level and a `maxRetries` column. Each value is the repair limit for that run. When the list is omitted, the column is empty and the profile's own limit is used. `0` records the first attempt, before any repair. `runTimeoutMinutes` defaults to `15`. A run that exceeds it is `Cancelled` with the error `timed out after N minutes`, `run.json` is still written, and the suite continues.
 
-Exit codes: `0` success, `10` gate failure, `11` budget exceeded, `12` needs a human, `20` configuration or a missing prerequisite, `1` unexpected error.
+Exit codes: `0` success, `10` gate failure, `11` budget exceeded, `12` needs a human, `13` declined because the request is not AWS infrastructure, `20` configuration or a missing prerequisite, `1` unexpected error.
 
 ## Extending
 
