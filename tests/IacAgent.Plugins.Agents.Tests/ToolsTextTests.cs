@@ -1,4 +1,8 @@
+using System.Text.Json;
+
 using IacAgent.Core;
+
+using Microsoft.Extensions.AI;
 
 namespace IacAgent.Plugins.Agents.Tests;
 
@@ -84,6 +88,38 @@ public sealed class ToolsTextTests
         Assert.Contains("Write the whole configuration first", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The draft exists only in the model's reply, so the checker sees it only if the model can pass
+    /// it. In the 9 December pilot validate took no arguments and checked the previous attempt instead.
+    /// </summary>
+    [Theory]
+    [InlineData(ToolPolicy.Names.Validate)]
+    [InlineData(ToolPolicy.Names.ScanSecurity)]
+    public async Task For_CheckingTool_PassesTheModelsDraftToTheToolbox(string name)
+    {
+        var tools = new FakeTools(ToolPolicy.Default);
+        var function = ToolFunctions.For(tools)!.OfType<AIFunction>().Single(tool => tool.Name == name);
+        using var arguments = JsonDocument.Parse("""{"files":[{"path":"main.tf","content":"resource \"x\" \"y\" {}"},{"path":"handler.py","content":"def handler(e, c): pass"}]}""");
+
+        await function.InvokeAsync(new AIFunctionArguments(arguments.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value)));
+
+        Assert.Equal(["main.tf", "handler.py"], tools.LastDraft!.Select(file => file.RelativePath));
+        Assert.Equal("def handler(e, c): pass", tools.LastDraft![1].Content);
+        Assert.Contains("\"files\"", function.JsonSchema.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("\"path\"", function.JsonSchema.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task For_ValidateWithoutFiles_PassesAnEmptyDraft()
+    {
+        var tools = new FakeTools(ToolPolicy.Default);
+        var function = ToolFunctions.For(tools)!.OfType<AIFunction>().Single(tool => tool.Name == ToolPolicy.Names.Validate);
+
+        await function.InvokeAsync(new AIFunctionArguments());
+
+        Assert.Empty(tools.LastDraft!);
+    }
+
     [Fact]
     public void Preamble_NoTools_IsEmpty()
     {
@@ -101,13 +137,17 @@ public sealed class ToolsTextTests
 
         public ToolPolicy Policy => policy;
 
-        public Task<ToolResult> ValidateAsync(CancellationToken cancellationToken)
+        public IReadOnlyList<GeneratedFile>? LastDraft { get; private set; }
+
+        public Task<ToolResult> ValidateAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
         {
+            LastDraft = draft;
             return Task.FromResult(new ToolResult("valid", true));
         }
 
-        public Task<ToolResult> ScanSecurityAsync(CancellationToken cancellationToken)
+        public Task<ToolResult> ScanSecurityAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
         {
+            LastDraft = draft;
             return Task.FromResult(new ToolResult("clean", true));
         }
 

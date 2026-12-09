@@ -1,4 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using IacAgent.Core;
+using IacAgent.Host.Pipeline;
 using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Tools;
@@ -16,6 +20,13 @@ namespace IacAgent.Host.Tools;
 /// <para>
 /// The gates keep their authority. A tool returns the same findings as text and decides nothing; the
 /// host still runs every gate after the agent submits, and that run is what accepts the work.
+/// </para>
+/// <para>
+/// <c>validate</c> and <c>scan_security</c> check the agent's draft, which exists only in its reply
+/// until it answers. The draft is laid over a scratch copy of the workspace exactly as the host will
+/// merge the answer, so the tool sees what the gate will see. Checking the workspace itself checked
+/// the previous attempt instead: in the 9 December pilot a developer that had fixed an error was told
+/// it was still there, and on a first attempt an empty folder was reported valid.
 /// </para>
 /// </remarks>
 internal sealed class AgentToolbox : IAgentTools
@@ -61,22 +72,24 @@ internal sealed class AgentToolbox : IAgentTools
     public ToolPolicy Policy => _policy;
 
     /// <inheritdoc />
-    public Task<ToolResult> ValidateAsync(CancellationToken cancellationToken)
+    public Task<ToolResult> ValidateAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(draft);
         return _ledger.RunAsync(
             ToolPolicy.Names.Validate,
-            string.Empty,
-            token => GateTextAsync(KnownGates.Validate, "The configuration is valid.", token),
+            DraftKey(draft),
+            token => DraftGateTextAsync(KnownGates.Validate, "The configuration is valid.", draft, token),
             cancellationToken);
     }
 
     /// <inheritdoc />
-    public Task<ToolResult> ScanSecurityAsync(CancellationToken cancellationToken)
+    public Task<ToolResult> ScanSecurityAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(draft);
         return _ledger.RunAsync(
             ToolPolicy.Names.ScanSecurity,
-            string.Empty,
-            token => GateTextAsync(KnownGates.Checkov, "No misconfiguration was reported.", token),
+            DraftKey(draft),
+            token => DraftGateTextAsync(KnownGates.Checkov, "No misconfiguration was reported.", draft, token),
             cancellationToken);
     }
 
@@ -86,7 +99,7 @@ internal sealed class AgentToolbox : IAgentTools
         return _ledger.RunAsync(
             ToolPolicy.Names.EstimateCost,
             string.Empty,
-            token => GateTextAsync(KnownGates.Infracost, "No priced resources were found.", token),
+            token => GateTextAsync(KnownGates.Infracost, "No priced resources were found.", _workspace, token),
             cancellationToken);
     }
 
@@ -154,7 +167,65 @@ internal sealed class AgentToolbox : IAgentTools
         }
     }
 
-    private async Task<string> GateTextAsync(string gateName, string clean, CancellationToken cancellationToken)
+    /// <summary>Runs a gate on the draft laid over a scratch copy of the workspace, then removes the copy.</summary>
+    private async Task<string> DraftGateTextAsync(string gateName, string clean, IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
+    {
+        var scratch = Directory.CreateTempSubdirectory("iacagent-draft-").FullName;
+        try
+        {
+            if (Directory.Exists(_workspace))
+            {
+                ConfigurationCopy.Copy(_workspace, scratch);
+            }
+
+            try
+            {
+                WorkspaceFiles.Write(scratch, draft);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return exception.Message + " Use a path relative to the project, such as main.tf.";
+            }
+
+            return TerraformFiles(scratch).Count == 0
+                ? NothingToCheck
+                : await GateTextAsync(gateName, clean, scratch, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Said instead of running a checker on an empty folder, which Terraform reports as valid. That
+    /// answer is how a first-attempt draft that was never passed in came back clean.
+    /// </summary>
+    private const string NothingToCheck = "There is no Terraform to check yet. Pass the files you have written as files.";
+
+    private static List<GeneratedFile> TerraformFiles(string directory)
+    {
+        return Directory.EnumerateFiles(directory, "*.tf", SearchOption.TopDirectoryOnly)
+            .Select(path => new GeneratedFile(Path.GetFileName(path), string.Empty))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The draft's identity for repeat suppression. The workspace does not change while the agent
+    /// drafts, so the workspace fingerprint alone would call a changed draft "unchanged".
+    /// </summary>
+    private static string DraftKey(IReadOnlyList<GeneratedFile> draft)
+    {
+        var builder = new StringBuilder();
+        foreach (var file in draft.OrderBy(file => file.RelativePath, StringComparer.Ordinal))
+        {
+            builder.Append(file.RelativePath).Append('\n').Append(file.Content).Append('\n');
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
+    }
+
+    private async Task<string> GateTextAsync(string gateName, string clean, string directory, CancellationToken cancellationToken)
     {
         var gate = _gates.FirstOrDefault(candidate => string.Equals(candidate.Name, gateName, StringComparison.Ordinal));
         if (gate is null)
@@ -162,12 +233,8 @@ internal sealed class AgentToolbox : IAgentTools
             return $"The {gateName} checker is not installed on this machine.";
         }
 
-        var files = Directory.Exists(_workspace)
-            ? Directory.EnumerateFiles(_workspace, "*.tf", SearchOption.TopDirectoryOnly)
-                .Select(path => new GeneratedFile(Path.GetFileName(path), string.Empty))
-                .ToList()
-            : [];
-        var result = await gate.CheckAsync(new Artifact(_workspace, files), cancellationToken).ConfigureAwait(false);
+        var files = Directory.Exists(directory) ? TerraformFiles(directory) : [];
+        var result = await gate.CheckAsync(new Artifact(directory, files), cancellationToken).ConfigureAwait(false);
         if (result.Issues.Count == 0)
         {
             return clean;

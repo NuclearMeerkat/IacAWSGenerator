@@ -1,4 +1,4 @@
-﻿# Backlog
+# Backlog
 
 Findings that are real but deliberately deferred. First recorded 7 December 2026; cleaned on
 9 December, when everything that had been done was removed. The decisions behind the removed items

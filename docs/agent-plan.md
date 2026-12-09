@@ -573,10 +573,10 @@ is the point, and it is what keeps `V`, reproducibility and `--budget` intact.
 
 | Tool | What it answers | Notes |
 |---|---|---|
-| `validate()` | does this draft parse and resolve | no arguments; the current draft |
+| `validate(files)` | does this draft parse and resolve | the draft's files, laid over a scratch copy of the workspace as the host will merge them |
 | `resource_schema(type, attribute)` | is this argument supported at this provider version | **host-parsed**, see below |
-| `scan_security()` | what would Checkov say about this draft | advisory; scanner set depends on the role |
-| `read_project_file(path)` | what is actually in this existing file | path checked against the frozen snapshot |
+| `scan_security(files)` | what would Checkov say about this draft | advisory; scanner set depends on the role; no files scans what was written |
+| `read_project_file(path)` | what is actually in this existing file | path checked against the frozen snapshot; not offered when the project had no files |
 | `estimate_cost()` | what does this cost a month at the declared load | one call per run; see the hazard below |
 | `plan()` | would this change destroy anything | **not a tool** — see below |
 

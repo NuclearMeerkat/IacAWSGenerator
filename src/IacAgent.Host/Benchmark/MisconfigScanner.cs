@@ -1,5 +1,6 @@
 ﻿using IacAgent.Core;
 using IacAgent.Host.Findings;
+using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Benchmark;
 
@@ -57,7 +58,7 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
         var scratch = Directory.CreateTempSubdirectory("iacagent-price-").FullName;
         try
         {
-            CopyConfiguration(directory, scratch);
+            ConfigurationCopy.Copy(directory, scratch);
             if (load is not null && !InfracostUsage.TryWrite(scratch, load))
             {
                 return null;
@@ -73,35 +74,6 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
         finally
         {
             Directory.Delete(scratch, recursive: true);
-        }
-    }
-
-    private static readonly string[] SkippedFolders = [".iacagent", ".terraform", ".git"];
-
-    private static void CopyConfiguration(string source, string destination)
-    {
-        foreach (var file in Directory.EnumerateFiles(source))
-        {
-            var name = Path.GetFileName(file);
-            if (name is InfracostUsage.ProjectFile or InfracostUsage.UsageFile)
-            {
-                continue;
-            }
-
-            File.Copy(file, Path.Combine(destination, name));
-        }
-
-        foreach (var folder in Directory.EnumerateDirectories(source))
-        {
-            var name = Path.GetFileName(folder);
-            if (SkippedFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var target = Path.Combine(destination, name);
-            Directory.CreateDirectory(target);
-            CopyConfiguration(folder, target);
         }
     }
 

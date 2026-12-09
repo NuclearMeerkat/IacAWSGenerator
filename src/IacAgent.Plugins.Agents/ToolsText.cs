@@ -61,11 +61,11 @@ internal static class ToolsText
         var line = tool switch
         {
             ToolPolicy.Names.Validate =>
-                $"- validate() — run this once before you answer, every time. Fix what it reports, then answer. Limit {budget}.",
+                $"- validate(files) — run this once before you answer, every time, passing every file you have written or changed. Fix what it reports, then answer. Limit {budget}.",
             ToolPolicy.Names.ResourceSchema =>
                 $"- resource_schema(resourceType, attribute) — use it when you are unsure whether an argument exists at the pinned provider version, instead of guessing. Limit {budget}.",
             ToolPolicy.Names.ScanSecurity =>
-                $"- scan_security() — use it once if you wrote or changed something security relevant. Prefer an attribute fix; do not add a resource type to silence a finding. Limit {budget}.",
+                $"- scan_security(files) — use it once if you wrote or changed something security relevant, passing those files; with no files it scans the configuration as it stands. Prefer an attribute fix; do not add a resource type to silence a finding. Limit {budget}.",
             ToolPolicy.Names.ReadProjectFile =>
                 $"- read_project_file(path) — use it when a file that was already here decides what you should write. Your own draft is in this message already. Limit {budget}.",
             ToolPolicy.Names.EstimateCost =>

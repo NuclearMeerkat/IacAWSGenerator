@@ -46,11 +46,20 @@ public interface IAgentTools
     /// </summary>
     ToolPolicy Policy { get; }
 
-    /// <summary>Validates the draft as it currently stands on disk.</summary>
-    Task<ToolResult> ValidateAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Validates <paramref name="draft"/> laid over the configuration as it stands, the same way the
+    /// host will merge the agent's answer. The draft is passed in because it exists only in the
+    /// agent's reply until the agent answers: checking the files on disk instead checks the previous
+    /// attempt, and on a first attempt an empty folder, which Terraform calls valid.
+    /// </summary>
+    /// <param name="draft">The files written or changed this turn. Empty checks the configuration as it stands.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<ToolResult> ValidateAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken);
 
-    /// <summary>Scans the draft for misconfiguration. Advisory: it decides nothing.</summary>
-    Task<ToolResult> ScanSecurityAsync(CancellationToken cancellationToken);
+    /// <summary>Scans <paramref name="draft"/> laid over the configuration as it stands. Advisory: it decides nothing.</summary>
+    /// <param name="draft">The files written or changed this turn. Empty scans the configuration as it stands.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<ToolResult> ScanSecurityAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken);
 
     /// <summary>Prices the draft at the declared load.</summary>
     Task<ToolResult> EstimateCostAsync(CancellationToken cancellationToken);

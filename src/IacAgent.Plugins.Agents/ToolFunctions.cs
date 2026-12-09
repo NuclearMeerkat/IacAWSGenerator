@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using IacAgent.Core;
 
 using Microsoft.Extensions.AI;
@@ -36,14 +38,22 @@ internal static class ToolFunctions
         return functions.Count == 0 ? null : functions;
     }
 
+    /// <summary>
+    /// The draft lives only in the model's reply until it answers, so a checker can see it only if it
+    /// is passed. Files left out are checked as they stand, which is how the host merges an answer.
+    /// </summary>
+    private const string FilesDescription =
+        "Every file you have written or changed this turn, each as {\"path\",\"content\"}, with the full content. Files you leave out are checked as they stand from the last attempt.";
+
     private static AITool? Create(IAgentTools tools, string tool)
     {
         return tool switch
         {
             ToolPolicy.Names.Validate => AIFunctionFactory.Create(
-                async (CancellationToken cancellationToken) => (await tools.ValidateAsync(cancellationToken).ConfigureAwait(false)).Text,
+                async ([Description(FilesDescription)] DraftFile[]? files = null, CancellationToken cancellationToken = default) =>
+                    (await tools.ValidateAsync(DraftFile.ToGenerated(files), cancellationToken).ConfigureAwait(false)).Text,
                 ToolPolicy.Names.Validate,
-                "Format, initialise and validate the Terraform you have written. Returns the errors, or says it is valid."),
+                "Format, initialise and validate your draft. Returns the errors, or says it is valid."),
 
             ToolPolicy.Names.ResourceSchema => AIFunctionFactory.Create(
                 async (string resourceType, string? attribute, CancellationToken cancellationToken) =>
@@ -52,9 +62,10 @@ internal static class ToolFunctions
                 "Report whether an AWS resource type supports an argument at the provider version this project pins."),
 
             ToolPolicy.Names.ScanSecurity => AIFunctionFactory.Create(
-                async (CancellationToken cancellationToken) => (await tools.ScanSecurityAsync(cancellationToken).ConfigureAwait(false)).Text,
+                async ([Description(FilesDescription)] DraftFile[]? files = null, CancellationToken cancellationToken = default) =>
+                    (await tools.ScanSecurityAsync(DraftFile.ToGenerated(files), cancellationToken).ConfigureAwait(false)).Text,
                 ToolPolicy.Names.ScanSecurity,
-                "Scan the Terraform you have written for misconfiguration. Advisory only."),
+                "Scan your draft for misconfiguration. Advisory only."),
 
             ToolPolicy.Names.ReadProjectFile => AIFunctionFactory.Create(
                 async (string path, CancellationToken cancellationToken) =>

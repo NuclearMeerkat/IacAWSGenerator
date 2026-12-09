@@ -19,7 +19,11 @@ internal static class RoleTools
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(request);
-        var granted = Granted(agent);
+        // read_project_file reads only files that existed before the run. With none, every call
+        // answers "no such file": in the pilot a developer spent its calls on its own main.tf that way.
+        var granted = Granted(agent)
+            .Where(tool => tool != ToolPolicy.Names.ReadProjectFile || request.Existing.Files.Count > 0)
+            .ToArray();
         if (granted.Length == 0)
         {
             return null;

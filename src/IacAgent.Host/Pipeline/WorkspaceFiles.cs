@@ -73,6 +73,16 @@ internal static class WorkspaceFiles
             }
         }
 
+        Write(directory, files);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="files"/> over whatever is in <paramref name="directory"/>, replacing only
+    /// the paths given. Throws for a path outside the directory; never writes state files.
+    /// </summary>
+    public static void Write(string directory, IReadOnlyList<GeneratedFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
         foreach (var file in files)
         {
             var destination = Resolve(directory, file.RelativePath);
