@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -106,11 +106,6 @@ internal static class InfracostUsage
         return Declared(directory).Any(resource => Metered.Contains(resource.Type) && !HasRow(resource.Type));
     }
 
-    public static bool HasProjectFile(string directory)
-    {
-        return File.Exists(Path.Combine(directory, ProjectFile));
-    }
-
     private static bool HasRow(string type)
     {
         return type is "aws_lambda_function"
@@ -120,6 +115,14 @@ internal static class InfracostUsage
             or "aws_dynamodb_table"
             or "aws_s3_bucket"
             or "aws_cloudwatch_log_group";
+    }
+
+    private static readonly string[] SkippedFolders = [".terraform", ".iacagent"];
+
+    private static bool InSkippedFolder(string directory, string file)
+    {
+        var folders = Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return folders.SkipLast(1).Any(folder => SkippedFolders.Contains(folder, StringComparer.OrdinalIgnoreCase));
     }
 
     private static List<TerraformResource> Declared(string directory)
@@ -132,7 +135,9 @@ internal static class InfracostUsage
 
         foreach (var file in Directory.EnumerateFiles(directory, "*.tf", SearchOption.AllDirectories))
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}.terraform{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            // .iacagent/runs keeps earlier runs' Terraform; counting it would ask for usage rows the
+            // current configuration does not need.
+            if (InSkippedFolder(directory, file))
             {
                 continue;
             }

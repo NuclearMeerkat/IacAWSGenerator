@@ -1,4 +1,4 @@
-using IacAgent.Host.Benchmark;
+﻿using IacAgent.Host.Benchmark;
 
 namespace IacAgent.Host.Tests.Benchmark;
 
@@ -38,6 +38,25 @@ public sealed class InfracostUsageTests
             Assert.False(InfracostUsage.TryWrite(directory, UsageLoad.FromRequirements("""{"usage":"busy"}""")));
             Assert.True(InfracostUsage.IsIncomplete(directory));
             Assert.False(File.Exists(Path.Combine(directory, "infracost.yml")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>The archive keeps earlier runs' Terraform. A type only an old run declared must not decide this run's usage.</summary>
+    [Fact]
+    public void IsIncomplete_MeteredTypeOnlyInTheRunArchive_IsIgnored()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-usage-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "main.tf"), "resource \"aws_s3_bucket\" \"b\" {\n  bucket = \"b\"\n}\n");
+            var archive = Directory.CreateDirectory(Path.Combine(directory, ".iacagent", "runs", "old")).FullName;
+            File.WriteAllText(Path.Combine(archive, "main.tf"), "resource \"aws_kinesis_stream\" \"s\" {\n  name = \"s\"\n}\n");
+
+            Assert.False(InfracostUsage.IsIncomplete(directory));
         }
         finally
         {

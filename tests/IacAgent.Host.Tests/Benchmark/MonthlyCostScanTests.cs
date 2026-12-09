@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Benchmark;
 using IacAgent.Host.Pipeline;
 
@@ -103,6 +103,19 @@ public sealed class MonthlyCostScanTests
         });
     }
 
+    /// <summary>Trivy, unlike Checkov, descends into hidden folders; the run archive would be scored twice.</summary>
+    [Fact]
+    public async Task Trivy_SkipsTheRunArchive()
+    {
+        var runner = new RecordingInfracost();
+
+        await new MisconfigScanner(runner).TrivyAsync(Path.GetTempPath(), CancellationToken.None);
+
+        var skip = runner.Arguments.IndexOf("--skip-dirs");
+        Assert.True(skip >= 0);
+        Assert.Equal(".iacagent", runner.Arguments[skip + 1]);
+    }
+
     private static async Task InDirectory(Func<string, Task> test)
     {
         var directory = Directory.CreateTempSubdirectory("iacagent-cost-").FullName;
@@ -124,9 +137,12 @@ public sealed class MonthlyCostScanTests
 
         public bool SawTerraform { get; private set; }
 
+        public List<string> Arguments { get; } = [];
+
         public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
         {
             Calls++;
+            Arguments.AddRange(arguments);
             SawProjectFile = File.Exists(Path.Combine(workingDirectory, InfracostUsage.ProjectFile));
             SawTerraform = File.Exists(Path.Combine(workingDirectory, "main.tf"));
             return Task.FromResult(new ProcessResult(0, Report, string.Empty));

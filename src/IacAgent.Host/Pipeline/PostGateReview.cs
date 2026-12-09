@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Redaction;
@@ -101,7 +101,7 @@ internal sealed class PostGateReview(
         {
             var scan = await processRunner.RunAsync(
                 "trivy",
-                ["config", "--format", "json", "--quiet", "--skip-check-update", "--exit-code", "0", "."],
+                ["config", "--format", "json", "--quiet", "--skip-check-update", "--exit-code", "0", "--skip-dirs", ".iacagent", "."],
                 directory,
                 cancellationToken).ConfigureAwait(false);
             var issues = TrivyAdvisory.Read(scan.StandardOutput);

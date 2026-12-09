@@ -13,11 +13,15 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
         return ids is null ? null : CheckovSeverityCatalog.Count(ids);
     }
 
+    /// <summary>
+    /// Skips .iacagent: its runs folder keeps earlier runs' Terraform, and unlike Checkov, Trivy
+    /// descends into hidden folders, so a reused directory would score resources the run removed.
+    /// </summary>
     public async Task<SeverityCounts?> TrivyAsync(string directory, CancellationToken cancellationToken)
     {
         var output = await RunAsync(
             "trivy",
-            ["config", "--format", "json", "--quiet", "--skip-check-update", "--exit-code", "0", "."],
+            ["config", "--format", "json", "--quiet", "--skip-check-update", "--exit-code", "0", "--skip-dirs", ".iacagent", "."],
             directory,
             cancellationToken).ConfigureAwait(false);
         var severities = output is null ? null : MisconfigFindings.TrivySeverities(output);
