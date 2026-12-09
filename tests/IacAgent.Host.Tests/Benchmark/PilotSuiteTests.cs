@@ -91,6 +91,81 @@ public sealed class PilotSuiteTests
         Assert.True(Score("order-pipeline", shared, Consumer) < 1m);
     }
 
+    /// <summary>
+    /// The same design in the other common style: roles and log groups as one block each, repeated
+    /// with for_each over a local list. Counting blocks instead of instances would fail it.
+    /// </summary>
+    [Fact]
+    public void OrderPipeline_ForEachStyle_ScoresOne()
+    {
+        Assert.Equal(1m, Score("order-pipeline", ForEachStyle(OrderPipeline), Consumer));
+    }
+
+    /// <summary>Provider 5 also writes the dead-letter link as its own resource.</summary>
+    [Fact]
+    public void OrderPipeline_SeparateRedrivePolicyResource_ScoresOne()
+    {
+        var separate = OrderPipeline.Replace("""
+              redrive_policy = jsonencode({
+                deadLetterTargetArn = aws_sqs_queue.dlq.arn
+                maxReceiveCount     = 3
+              })
+            """, string.Empty, StringComparison.Ordinal) + """
+
+            resource "aws_sqs_queue_redrive_policy" "orders" {
+              queue_url = aws_sqs_queue.orders.id
+              redrive_policy = jsonencode({
+                deadLetterTargetArn = aws_sqs_queue.dlq.arn
+                maxReceiveCount     = 3
+              })
+            }
+            """;
+
+        Assert.DoesNotContain("redrive_policy = jsonencode", separate[..separate.IndexOf("aws_sqs_queue_redrive_policy", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Equal(1m, Score("order-pipeline", separate, Consumer));
+    }
+
+    [Fact]
+    public void OrderPipeline_ForEachStyleWithOneSharedRole_ScoresBelowOne()
+    {
+        var shared = ForEachStyle(OrderPipeline).Replace("aws_iam_role.lambda[\"consumer\"].arn", "aws_iam_role.shared.arn", StringComparison.Ordinal)
+            .Replace("aws_iam_role.lambda[\"reader\"].arn", "aws_iam_role.shared.arn", StringComparison.Ordinal)
+            .Replace("aws_iam_role.lambda[\"api\"].arn", "aws_iam_role.shared.arn", StringComparison.Ordinal)
+            + "\nresource \"aws_iam_role\" \"shared\" { name = \"shared\" }\n";
+
+        Assert.True(Score("order-pipeline", shared, Consumer) < 1m);
+    }
+
+    private static string ForEachStyle(string design)
+    {
+        var start = design.IndexOf("resource \"aws_iam_role\" \"api\"", StringComparison.Ordinal);
+        var end = design.IndexOf("resource \"aws_sqs_queue\" \"dlq\"", StringComparison.Ordinal);
+        design = design[..start] + """
+            locals {
+              functions = ["api", "consumer", "reader"]
+            }
+
+            resource "aws_iam_role" "lambda" {
+              for_each = toset(local.functions)
+              name     = "orders-${each.key}"
+            }
+
+
+            """ + design[end..];
+        design = design
+            .Replace("role = aws_iam_role.api.arn", "role = aws_iam_role.lambda[\"api\"].arn", StringComparison.Ordinal)
+            .Replace("role = aws_iam_role.consumer.arn", "role = aws_iam_role.lambda[\"consumer\"].arn", StringComparison.Ordinal)
+            .Replace("role = aws_iam_role.reader.arn", "role = aws_iam_role.lambda[\"reader\"].arn", StringComparison.Ordinal);
+        var logs = design.IndexOf("resource \"aws_cloudwatch_log_group\" \"api\"", StringComparison.Ordinal);
+        return design[..logs] + """
+            resource "aws_cloudwatch_log_group" "lambda" {
+              for_each          = toset(local.functions)
+              name              = "/aws/lambda/orders-${each.key}"
+              retention_in_days = 14
+            }
+            """;
+    }
+
     /// <summary>Two Lambdas where three were asked for: the GET route folded into the POST handler.</summary>
     [Fact]
     public void OrderPipeline_TwoLambdas_ScoresBelowOne()

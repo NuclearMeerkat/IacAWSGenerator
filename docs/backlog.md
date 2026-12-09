@@ -49,11 +49,10 @@ It changes what the models produce, so it belongs between two measurements.
   Trivy output with `Benchmark/TrivyAdvisory.cs`. Both are used by `generate`, not only by the
   benchmark, so they belong in a shared folder, as `HclReader` and the severity catalog were moved
   before. Nothing breaks today; the folder name only misleads a reader about what `generate` needs.
-- **D7.** Load pricing knows seven resource types (`InfracostUsage.HasRow`), and the safety net that
-  empties `monthlyLoadUsd` for a metered type without a row knows only one more, `aws_kinesis_stream`.
-  A NAT gateway's data processing, SNS, EventBridge or CloudFront in a design are metered but on
-  neither list, so their usage charges read as $0 with no warning. `benchmarks/pilot-suite.json`
-  stays inside the seven types for this reason. Extend both lists before a task invites those types.
+- **D7.** Load pricing has rows for seven resource types (`InfracostUsage.HasRow`). A design with
+  CloudFront, a NAT gateway, SNS, Cognito, Step Functions or Kinesis gets no `monthlyLoadUsd` at all,
+  because those are listed as metered without a row, which is honest but leaves the cell empty. A
+  metered type on neither list still prices its traffic at $0. Add rows when a task needs them.
 - **D6.** `Tools/RoleTools.cs` grants tools by matching agent names as strings
   (`"security-reviewer"`, `"finops-explainer"`). Renaming an agent silently removes its tools,
   with no error and no failing test, and the arm then measures an agent without tools. A constant

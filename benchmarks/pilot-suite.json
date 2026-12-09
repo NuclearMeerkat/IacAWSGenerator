@@ -115,7 +115,7 @@
     },
     {
       "id": "order-pipeline",
-      "prompt": "Build the order backend for our public web shop in eu-central-1. Expect around 2 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda's logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+      "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda's logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
       "usage": "small",
       "budget": 20,
       "expect": [
@@ -172,7 +172,10 @@
         },
         {
           "pointsAt": {
-            "from": "aws_sqs_queue",
+            "from": [
+              "aws_sqs_queue",
+              "aws_sqs_queue_redrive_policy"
+            ],
             "via": "redrive_policy",
             "to": "aws_sqs_queue",
             "toAttr": {

@@ -77,6 +77,15 @@ internal static class InfracostUsage
         "aws_s3_bucket",
         "aws_cloudwatch_log_group",
         "aws_kinesis_stream",
+
+        // Metered with no row yet. Listing them empties the load figure instead of pricing their
+        // traffic at $0: CloudFront and NAT bill per GB, SNS per request, Cognito per active user,
+        // Step Functions per transition.
+        "aws_cloudfront_distribution",
+        "aws_nat_gateway",
+        "aws_sns_topic",
+        "aws_cognito_user_pool",
+        "aws_sfn_state_machine",
     ];
 
     /// <summary>Writes both files when every metered type has a row. Returns false when one does not.</summary>
@@ -84,6 +93,11 @@ internal static class InfracostUsage
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(load);
+
+        // A file from an earlier iteration describes a configuration that no longer exists, and
+        // Infracost would keep reading it when this one writes nothing.
+        File.Delete(Path.Combine(directory, UsageFile));
+        File.Delete(Path.Combine(directory, ProjectFile));
         var resources = Declared(directory);
         var missing = resources
             .Select(resource => resource.Type)
@@ -177,17 +191,37 @@ internal static class InfracostUsage
         builder.AppendLine("resource_usage:");
         foreach (var resource in resources)
         {
-            builder.Append("  ").Append(resource.Type).Append('.').Append(resource.Name).AppendLine(":");
+            builder.Append("  ").Append(Address(resource)).AppendLine(":");
             AppendRow(builder, resource.Type, load);
         }
 
         return builder.ToString();
     }
 
+    /// <summary>
+    /// A block with count or for_each declares instances named <c>name["key"]</c> or <c>name[0]</c>,
+    /// and a row keyed by the bare name matches none of them: the load silently prices at zero.
+    /// The wildcard matches every instance.
+    /// </summary>
+    private static string Address(TerraformResource resource)
+    {
+        var repeated = resource.Attributes.ContainsKey("count")
+            || resource.Attributes.Keys.Any(key => key == "for_each" || key.StartsWith("for_each.", StringComparison.Ordinal));
+        return resource.Type + "." + resource.Name + (repeated ? "[*]" : string.Empty);
+    }
+
+    /// <summary>
+    /// About 1 KB of log and 1 KB of stored item per request. The tier's storage figure is for objects
+    /// (photos, uploads), not for logs: applied to every log group it gave 50 GB of logs a month at a
+    /// million requests, about 50 KB per request, and a log group cost more than the rest of the design.
+    /// </summary>
+    private const decimal GbPerRequest = 1m / 1_000_000m;
+
     private static void AppendRow(StringBuilder builder, string type, UsageLoad load)
     {
         var requests = load.RequestsPerMonth.ToString(CultureInfo.InvariantCulture);
         var storage = load.StorageGb.ToString(CultureInfo.InvariantCulture);
+        var perRequestGb = (load.RequestsPerMonth * GbPerRequest).ToString("0.###", CultureInfo.InvariantCulture);
         switch (type)
         {
             case "aws_lambda_function":
@@ -202,15 +236,15 @@ internal static class InfracostUsage
             case "aws_dynamodb_table":
                 builder.Append("    monthly_write_request_units: ").AppendLine(requests);
                 builder.Append("    monthly_read_request_units: ").AppendLine(requests);
-                builder.Append("    storage_gb: ").AppendLine(storage);
+                builder.Append("    storage_gb: ").AppendLine(perRequestGb);
                 break;
             case "aws_s3_bucket":
                 builder.AppendLine("    standard:");
                 builder.Append("      storage_gb: ").AppendLine(storage);
                 break;
             case "aws_cloudwatch_log_group":
-                builder.Append("    monthly_data_ingested_gb: ").AppendLine(storage);
-                builder.Append("    storage_gb: ").AppendLine(storage);
+                builder.Append("    monthly_data_ingested_gb: ").AppendLine(perRequestGb);
+                builder.Append("    storage_gb: ").AppendLine(perRequestGb);
                 break;
         }
     }

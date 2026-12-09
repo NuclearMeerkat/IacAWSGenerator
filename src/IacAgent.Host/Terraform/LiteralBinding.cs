@@ -83,6 +83,21 @@ internal static class LiteralBinding
             return value[2..^1];
         }
 
-        return bindings.TryGetValue(value, out var bound) ? bound : value;
+        if (bindings.TryGetValue(value, out var bound))
+        {
+            return bound;
+        }
+
+        // for_each = toset(local.names) is the usual way to repeat a block, and the count of a
+        // resource depends on the list inside, so that one wrapper is looked through.
+        if (value.StartsWith(SetWrapper, StringComparison.Ordinal) && value.EndsWith(')')
+            && bindings.TryGetValue(value[SetWrapper.Length..^1].Trim(), out var list))
+        {
+            return SetWrapper + list + ")";
+        }
+
+        return value;
     }
+
+    private const string SetWrapper = "toset(";
 }

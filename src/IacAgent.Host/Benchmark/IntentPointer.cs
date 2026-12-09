@@ -24,7 +24,7 @@ internal sealed record IntentPointer(
     public bool IsMet(IReadOnlyList<TerraformResource> resources)
     {
         var targets = TargetNames(resources);
-        if (targets.Count < MinTargets)
+        if (targets.Count == 0 || Instances(targets, resources) < MinTargets)
         {
             return false;
         }
@@ -80,6 +80,14 @@ internal sealed record IntentPointer(
         }
 
         return value;
+    }
+
+    /// <summary>Distinct targets, each counted for every instance it declares: one role block with for_each over three names is three roles.</summary>
+    private int Instances(HashSet<string> targets, IReadOnlyList<TerraformResource> resources)
+    {
+        return resources
+            .Where(resource => resource.Type == To && targets.Contains(resource.Name))
+            .Sum(InstanceCount.Of);
     }
 
     private HashSet<string> TargetNames(IReadOnlyList<TerraformResource> resources)

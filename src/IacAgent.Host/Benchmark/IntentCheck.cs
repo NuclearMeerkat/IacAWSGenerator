@@ -95,7 +95,7 @@ internal sealed record IntentClause(IReadOnlyList<string> Types, int Min, IReadO
         {
             if (HasType(resource.Type) && AttributesMatch(resource))
             {
-                matches++;
+                matches += InstanceCount.Of(resource);
             }
         }
 
