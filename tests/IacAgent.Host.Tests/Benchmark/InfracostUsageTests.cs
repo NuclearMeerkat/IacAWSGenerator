@@ -16,7 +16,8 @@ public sealed class InfracostUsageTests
 
             var usage = File.ReadAllText(Path.Combine(directory, "infracost-usage.yml"));
             var project = File.ReadAllText(Path.Combine(directory, "infracost.yml"));
-            Assert.Contains("aws_s3_bucket.logs", usage, StringComparison.Ordinal);
+            Assert.Contains("aws_s3_bucket.logs:", usage, StringComparison.Ordinal);
+            Assert.Contains("standard:", usage, StringComparison.Ordinal);
             Assert.Contains("storage_gb: 50", usage, StringComparison.Ordinal);
             Assert.Contains("usage_file: infracost-usage.yml", project, StringComparison.Ordinal);
         }

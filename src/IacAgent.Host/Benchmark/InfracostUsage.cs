@@ -166,7 +166,7 @@ internal static class InfracostUsage
         builder.AppendLine("resource_usage:");
         foreach (var resource in resources)
         {
-            builder.Append("  ").Append(resource.Type).Append('.').AppendLine(resource.Name);
+            builder.Append("  ").Append(resource.Type).Append('.').Append(resource.Name).AppendLine(":");
             AppendRow(builder, resource.Type, load);
         }
 
@@ -194,7 +194,8 @@ internal static class InfracostUsage
                 builder.Append("    storage_gb: ").AppendLine(storage);
                 break;
             case "aws_s3_bucket":
-                builder.Append("    storage_gb: ").AppendLine(storage);
+                builder.AppendLine("    standard:");
+                builder.Append("      storage_gb: ").AppendLine(storage);
                 break;
             case "aws_cloudwatch_log_group":
                 builder.Append("    monthly_data_ingested_gb: ").AppendLine(storage);
