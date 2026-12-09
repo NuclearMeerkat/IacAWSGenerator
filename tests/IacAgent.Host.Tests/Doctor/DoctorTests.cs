@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 
 using IacAgent.Core;
 using IacAgent.Host.Doctor;
@@ -60,20 +60,6 @@ public sealed class DoctorTests
 
         Assert.True(report.Succeeded);
         Assert.Contains(report.Checks, check => check.Name == "model" && check.Passed);
-    }
-
-    [Fact]
-    public async Task CheckAsync_KnownModel_ConfirmsFunctionCallingWithoutFailing()
-    {
-        var doctor = new IacAgent.Host.Doctor.Doctor(new FakeProcessRunner(RunTools), new ThrowingHttpClientFactory());
-
-        var confirmed = await doctor.CheckAsync(new DoctorRequest(true, null, "openai/gpt-4.1-mini"), CancellationToken.None);
-        var unknown = await doctor.CheckAsync(new DoctorRequest(true, null, "other/model"), CancellationToken.None);
-
-        Assert.True(confirmed.Succeeded);
-        Assert.True(unknown.Succeeded);
-        Assert.Contains(confirmed.Checks, check => check.Name == "function-calling" && check.Passed && !check.Required);
-        Assert.Contains(unknown.Checks, check => check.Name == "function-calling" && !check.Passed && !check.Required);
     }
 
     private static ProcessResult RunTools(string fileName)

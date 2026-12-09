@@ -208,7 +208,7 @@ public sealed class RunRecorder : IRunRecorder
                 Cheap = string.IsNullOrWhiteSpace(_cheapModel) ? _request.ModelCheap ?? string.Empty : _cheapModel,
                 Provider = string.IsNullOrWhiteSpace(_request.Endpoint) ? "openrouter" : "local",
                 Temperature = _request.Temperature,
-                FunctionCalling = FunctionCalling.Label(_request.ModelStrong),
+                FunctionCalling = FunctionCalling.Label(_request.Tools, _iterations.Sum(iteration => iteration.ToolCalls?.Values.Sum() ?? 0)),
             },
             Tokens = new RunTokensDocument
             {

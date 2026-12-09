@@ -178,7 +178,7 @@ public static class Application
 
         var doctor = host.Services.GetRequiredService<IacAgent.Host.Doctor.Doctor>();
         var report = await doctor.CheckAsync(
-            new IacAgent.Host.Doctor.DoctorRequest(SettingsLoader.HasOpenRouterApiKey(), settings.Endpoint, settings.ModelStrong),
+            new IacAgent.Host.Doctor.DoctorRequest(SettingsLoader.HasOpenRouterApiKey(), settings.Endpoint),
             cancellationToken).ConfigureAwait(false);
         DoctorConsole.Write(report);
         return report.Succeeded ? ExitCodes.Success : ExitCodes.ConfigError;

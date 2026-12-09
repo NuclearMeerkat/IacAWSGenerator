@@ -11,7 +11,7 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
   "profile": "trio",
   "prompt": "text",
   "security": "baseline",
-  "models": { "strong": "id", "cheap": "id", "provider": "openrouter", "temperature": "0.2", "functionCalling": "unconfirmed" },
+  "models": { "strong": "id", "cheap": "id", "provider": "openrouter", "temperature": "0.2", "functionCalling": "off" },
   "toolVersion": "1.0.0+commit",
   "tools": { "terraform": "Terraform v1.16.6", "checkov": "3.3.30" },
   "tokens": { "input": 0, "output": 0, "decodeMs": 0 },
@@ -39,7 +39,7 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
 | models.cheap | Cheap-tier model id that the run used. When the cheap id is unset, this is the strong model id. |
 | models.provider | `openrouter` when no endpoint is set. `local` when `--endpoint` or `IACAGENT_ENDPOINT` is set. |
 | models.temperature | The temperature sent to the model, or `none` when no temperature is sent. |
-| models.functionCalling | `confirmed` for `openai/gpt-4.1-mini`, otherwise `unconfirmed`. A tools comparison on an unconfirmed model measures the model. |
+| models.functionCalling | What this run observed. `off`: the arm had no tools. `used`: at least one tool call reached the host. `unused`: tools were offered and the model called none, so the row measures the model's tool use, not the architecture. Read from the run, not from the model's name. |
 | toolVersion | The CLI informational version, including the git commit when the SDK supplies it. |
 | tools | Terraform and Checkov versions read once per run. Empty when the tool is missing. |
 | tokens | Sum of iteration tokens. `decodeMs` is the time from the first reasoning or content chunk of each model call to the end of that stream, summed. The wait before the first chunk is not included. |

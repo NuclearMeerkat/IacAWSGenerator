@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using IacAgent.Core;
 
 using IacAgent.Host.Configuration;
-using IacAgent.Host.Doctor;
 using IacAgent.Host.Recording;
 
 namespace IacAgent.Host.Benchmark;
@@ -285,7 +284,7 @@ public static class BenchmarkCommand
                 Cheap = cheap,
                 Provider = string.IsNullOrWhiteSpace(combination.Endpoint) ? "openrouter" : "local",
                 Temperature = combination.Temperature,
-                FunctionCalling = FunctionCalling.Label(combination.Model.Strong),
+                FunctionCalling = FunctionCalling.Label(combination.Request().Tools, 0),
             },
             Tokens = new RunTokensDocument(),
             Iterations = [],

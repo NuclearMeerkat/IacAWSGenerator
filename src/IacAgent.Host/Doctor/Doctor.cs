@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 
 using IacAgent.Core;
 
@@ -37,7 +37,6 @@ public sealed class Doctor
             await CheckToolAsync("infracost", ["--version"], required: false, InfracostFix, cancellationToken).ConfigureAwait(false),
             await CheckToolAsync("trivy", ["--version"], required: false, TrivyFix, cancellationToken).ConfigureAwait(false),
             await CheckModelAsync(request, cancellationToken).ConfigureAwait(false),
-            CheckFunctionCalling(request),
         };
         return new DoctorReport(checks);
     }
@@ -110,24 +109,5 @@ public sealed class Doctor
         {
             return new DoctorCheck("model", false, true, "The local endpoint did not respond in time.", EndpointFix);
         }
-    }
-
-    /// <summary>
-    /// Advisory. A model that ignores tools must not look like a worse architecture, so this never
-    /// fails the report.
-    /// </summary>
-    private static DoctorCheck CheckFunctionCalling(DoctorRequest request)
-    {
-        if (FunctionCalling.IsConfirmed(request.ModelStrong))
-        {
-            return new DoctorCheck("function-calling", true, false, "Function calling is confirmed for this model.", null);
-        }
-
-        return new DoctorCheck(
-            "function-calling",
-            false,
-            false,
-            "Function calling has not been confirmed for this model. A tools comparison would measure the model.",
-            "Use openai/gpt-4.1-mini for a tools comparison, or run with tools off.");
     }
 }
