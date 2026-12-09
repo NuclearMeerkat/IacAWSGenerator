@@ -655,6 +655,12 @@ Not prompt rules. R4 applies: a limit the model can ignore is not a limit.
    suite sweeps models. A model with weak function calling would silently use no tools and the row
    would read as a worse architecture rather than a missing capability. Needs a `doctor` check and a
    per-run flag in `run.json`.
+4. **`tools: off` must be byte-identical to the behaviour before this step.** It is the control arm,
+   and it is only a control if nothing about it changed. So the tool preamble cannot live in the
+   shared system prompt: a `Developer.md` carrying "you may call `validate()`" ships that instruction
+   to the off arm too, where the model cannot act on it, and the arm stops being the old world. The
+   preamble is appended only when the arm enables tools, which makes a prompt depend on the arm for
+   the first time and therefore has to be deliberate rather than incidental.
 
 ### Why this may be the better experiment
 
@@ -745,16 +751,15 @@ Each step is independently shippable and leaves the tool working.
 5. **Orchestrator review between iterations** — section 4, with the host-side triggers and caps.
    The multi-agent claim lives or dies here: it is the first mechanism a profile with an orchestrator
    has that `solo` structurally cannot have.
-5a. **The checkers as tools** — section 7A. **After step 5, and after running the suite on it.**
-   Start with `validate()` and `resource_schema()`: between them they close both observed systematic
-   failures, and they are the two cheapest to build.
+5a. **The checkers as tools** — section 7A. Start with `validate()` and `resource_schema()`: between
+   them they close both observed systematic failures, and they are the two cheapest to build.
 
-   The order here was reversed on 9 December. The first reasoning was that a developer able to check
-   its own draft changes what the re-planner sees, which is true and is an argument for the opposite
-   order once measurement is the point. Step 5 fires on a gate failure, a new assumption, or a
-   revision request; tools suppress gate failures, which is their whole purpose. Add them first and
-   the re-planner is installed into a world where nothing triggers it, and the suite reports that
-   coordination does not help when what actually happened is that the tools got there first.
+   **Build order against step 5 does not matter, because `tools` is a suite dimension.** An earlier
+   draft of this plan argued it did: step 5 fires on gate failures, tools suppress gate failures by
+   design, so adding tools first would install the re-planner where nothing triggers it. That holds
+   only for a single arm. With `tools: ["off","on"]` the off arm *is* the failure-rich world,
+   permanently rather than historically, so the re-planner stays measurable either way. Order on
+   product value instead.
 6. **Destroy detection** — `terraform plan -refresh=false` against an existing local state file, as
    an advisory check first and a gate once it is trusted. Promoted into the spine because without it
    "supports existing infrastructure" cannot be said honestly.
@@ -806,8 +811,13 @@ Recorded here so it is a decision rather than a surprise.
   starts from an empty directory. Brownfield and analyse capabilities need suite tasks that begin
   with existing `.tf` files before the table can say anything about them at all.
 - **Step 5a adds `tools: [off, on]` as a suite dimension**, in the same shape as
-  `security: ["baseline","strict"]`. Cheap to add once the tools exist, and it doubles the run count
-  rather than confounding anything — which is the opposite of how the profile comparison behaves.
+  `security: ["baseline","strict"]` — one field on the suite record beside `Security`
+  (`BenchmarkSuite.cs:16`), one reader, one loop level, one column. It doubles the run count rather
+  than confounding anything, which is the opposite of how the profile comparison behaves.
+  3 × 2 × 3 repeats is 18 runs.
+- **The interesting cell is the interaction, not either main effect.** If `tools: on` flattens
+  `solo`, `trio` and `full` towards each other, the claim is that tools substitute for coordination —
+  sharper, and more useful to a reader, than "tools help" or "coordination helps" on their own.
 - None of it is measurable on `hello-suite`: between-profile spread on `sQuality` was 0.90 against
   within-profile noise up to 2.70, and `sIntent` is at its ceiling. Harder tasks — and brownfield
   tasks, which this plan makes possible — are a prerequisite for the table to referee any of this.
