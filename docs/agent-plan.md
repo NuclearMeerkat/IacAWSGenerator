@@ -603,7 +603,7 @@ when the answer can change what that agent outputs.** Anything else is tokens.
 | `validate()` | – | – | **yes** | – | – |
 | `resource_schema()` | yes | – | **yes** | **yes** | – |
 | `scan_security()` | – | – | yes, Checkov only | yes, **plus Trivy** | – |
-| `read_project_file()` | yes | yes | **yes** | – | yes |
+| `read_project_file()` | yes | yes | **yes** | yes | yes |
 | `estimate_cost()` | – | – | – | – | **yes** |
 
 Why each of the less obvious ones:
@@ -620,6 +620,16 @@ Why each of the less obvious ones:
 - **Security gets `resource_schema`** because its standing rule is to prefer an attribute fix and never
   propose a new resource type to silence a check. Without a schema lookup it is guessing which of the
   two a finding needs.
+- **Security gets `read_project_file`, and separately has to start reading the artifact it is already
+  handed.** This is A1 in a third place. `RepairLoop.cs:188` passes
+  `new Artifact(outputDirectory, state.Files)` — the generated files, with content — and
+  `SecurityReviewerAgent.cs:22` reads only `context.GateResults` and discards the rest. Backlog C3
+  describes the reviewer as working "with no file content", which read like the host withholding it;
+  the host supplies it and the agent ignores it. Two fixes, not one: read the artifact (no tool
+  needed, and it is what makes the attribute-versus-resource rule answerable at all), and grant the
+  tool for the *pre-existing* files, which are not in `state.Files` and which often decide whether a
+  finding matters — a bucket with no access block is a different problem when an
+  `aws_s3_bucket_policy` sits beside it in someone's `storage.tf`.
 - **Security is the only agent given Trivy.** It is advisory and cannot write; its one lever is
   `RequestsRevision`. So Trivy reaches the developer only as the reviewer's prose, filtered through a
   prompt that states Trivy's known miscalibration — the access-block family reporting one missing
@@ -735,10 +745,16 @@ Each step is independently shippable and leaves the tool working.
 5. **Orchestrator review between iterations** — section 4, with the host-side triggers and caps.
    The multi-agent claim lives or dies here: it is the first mechanism a profile with an orchestrator
    has that `solo` structurally cannot have.
-5a. **The checkers as tools** — section 7A. Before step 5, because a developer that can check its own
-   draft changes what the re-planner has to react to. Start with `validate()` and
-   `resource_schema()`: between them they close both observed systematic failures, and they are the
-   two cheapest to build.
+5a. **The checkers as tools** — section 7A. **After step 5, and after running the suite on it.**
+   Start with `validate()` and `resource_schema()`: between them they close both observed systematic
+   failures, and they are the two cheapest to build.
+
+   The order here was reversed on 9 December. The first reasoning was that a developer able to check
+   its own draft changes what the re-planner sees, which is true and is an argument for the opposite
+   order once measurement is the point. Step 5 fires on a gate failure, a new assumption, or a
+   revision request; tools suppress gate failures, which is their whole purpose. Add them first and
+   the re-planner is installed into a world where nothing triggers it, and the suite reports that
+   coordination does not help when what actually happened is that the tools got there first.
 6. **Destroy detection** — `terraform plan -refresh=false` against an existing local state file, as
    an advisory check first and a gate once it is trusted. Promoted into the spine because without it
    "supports existing infrastructure" cannot be said honestly.
@@ -747,7 +763,10 @@ Each step is independently shippable and leaves the tool working.
 
 7. **Usage profile** — section 8. First, because it unblocks the entire cost axis, which currently
    reads `$0` on any serverless design.
-8. **Advisors after the gates** — section 7, with roll-back-to-last-good built first.
+8. **Advisors after the gates** — section 7, with roll-back-to-last-good built first. This is also a
+   prerequisite for FinOps' `estimate_cost` tool rather than a companion to it: while FinOps is an
+   Advisor it runs before any Terraform exists, so there is nothing to price and the tool grant is
+   inert. Tool and pipeline position are one change.
 9. **Orchestrator as dispatcher** — section 5, briefs. Deliberately after step 5: step 5 is a
    re-planner on today's requirements schema, step 9 changes the schema. Running the suite between
    them is the only way to tell which of the two carries any improvement.
