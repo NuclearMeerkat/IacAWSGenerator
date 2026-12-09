@@ -869,20 +869,54 @@ section 7A are unwired; the scope rules in R5 are decided and implemented nowher
 declines a request for a React dashboard; and `tools: ["off","on"]`, the `doctor` check for function
 calling, and the held-out-scanner decision in section 10 are all still open.
 
-### Afterwards, in this order
+### Afterwards: eleven items, in this order
 
-7. **Usage profile** — section 8. First, because it unblocks the entire cost axis, which currently
-   reads `$0` on any serverless design.
-8. **Advisors after the gates** — section 7, with roll-back-to-last-good built first. This is also a
-   prerequisite for FinOps' `estimate_cost` tool rather than a companion to it: while FinOps is an
-   Advisor it runs before any Terraform exists, so there is nothing to price and the tool grant is
-   inert. Tool and pipeline position are one change.
-9. **Orchestrator as dispatcher** — section 5, briefs. Deliberately after step 5: step 5 is a
-   re-planner on today's requirements schema, step 9 changes the schema. Running the suite between
-   them is the only way to tell which of the two carries any improvement.
-10. **Prompt rewrites** — the leftovers once sections 6 and 7 have landed theirs: backlog C2
-    (provider-version floor) and C4 (the retry that echoes a whole malformed reply).
-11. **Trivy as an advisory scanner**, then the curated blocking list (backlog B4).
+Reordered on 9 December, after the smoke run, to fold in the items that were being carried outside
+the list. The order is by dependency first and by what unblocks interpretation second, not by
+appetite. Items 5 and 6 are independent of 1 to 4 and can move if something else is blocking.
+
+**The instrument, before anything it would measure**
+
+1. **Harder tasks.** Three of four arms tied at 96.7 on `hello-lambda`, and `sIntent` sat at its
+   ceiling on `upload-inbox` in December. Measured twice now: the current tasks cannot separate the
+   arms, so any change made before this is scored on a blunt instrument and any number read from it
+   is an argument about noise.
+2. **Brownfield suite tasks.** Every task starts from an empty directory, so `init`, the ownership
+   rules, `analyse` and destroy detection — four of the six spine steps — are invisible to the
+   harness by construction. A task that begins with existing `.tf` files, and asserts the
+   pre-existing resources survive, makes them scoreable.
+3. **Decide the held-out scanner** (section 10). Costs nothing: it is a decision, not work. It has
+   to be made before item 10 spends it, and deciding after the fact means rerunning everything that
+   depended on the answer.
+
+**Cheap, decided, and currently wrong**
+
+4. **The prompt leftovers.** **R5** first: the scope rules are decided and implemented nowhere, so
+   the tool will presently attempt a React dashboard. Then backlog C2, a provider-version floor,
+   which removes the failure class that broke solo on 6 December. Then C4, the JSON-repair retry
+   that echoes an entire malformed reply back to the model.
+5. **Usage profile** — section 8. `monthlyFixedUsd` read `0` for every passing arm in the smoke run,
+   so a whole scored axis contributes nothing. The only item on this list with a measurement already
+   proving it is needed.
+6. **A `doctor` check for function calling.** Hazard 3's other half. Tool calling is confirmed on
+   `openai/gpt-4.1-mini` and unknown everywhere else, and a model that quietly ignores its tools
+   reads as a worse architecture. Cheap insurance before any sweep over models.
+
+**Dependent work**
+
+7. **Advisors after the gates** — section 7, with roll-back-to-last-good built first. Also the
+   prerequisite for FinOps' `estimate_cost` rather than a companion to it: while FinOps is an
+   Advisor it runs before any Terraform exists, so there is nothing to price and the grant is inert.
+8. **Per-role tool grants** — the section 7A matrix. Only the developer has a toolbox today. Waits
+   on 3, because the security reviewer's grant includes Trivy, and on 7, because FinOps' grant is
+   inert until it runs post-write.
+9. **Orchestrator as dispatcher** — section 5, briefs. Deliberately after step 5 of the spine: that
+   was a re-planner on today's requirements schema and this changes the schema. Also deliberately
+   after 1 and 2, because it is the change most likely to move numbers invisibly.
+10. **Trivy as an advisory scanner**, then the curated blocking list (backlog B4). Waits on 3.
+11. **`runs/<runId>/` under `.iacagent/`.** Housekeeping, deferred from step 1 because
+    `BenchmarkCommand` reads `run.json` from `--out` and moving it would have broken the harness
+    inside a change that altered the agents. Last because nothing depends on it.
 
 Still out of scope: E-c, adopting live AWS resources that are not under Terraform.
 
