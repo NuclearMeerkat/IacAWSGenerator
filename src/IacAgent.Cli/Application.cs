@@ -78,7 +78,10 @@ public static class Application
                 settings.Verbose,
                 settings.Security,
                 CliVersion(),
-                settings.Temperature),
+                settings.Temperature)
+            {
+                Tools = settings.Tools ? ToolPolicy.Default : ToolPolicy.Off,
+            },
             cancellationToken).ConfigureAwait(false);
         GenerateConsole.Write(result.Outcome, result.OutputDirectory);
         return ExitCodes.For(result.Outcome);

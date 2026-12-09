@@ -154,7 +154,7 @@ public sealed class PipelineRunner
         }
 
         var advised = await stage.RunAdvisorsAsync(profile, request, opening.Requirements, assumptions, opening.Tokens, cancellationToken).ConfigureAwait(false);
-        var repair = await new RepairLoop(_gates, _logger, _rules).RunAsync(
+        var repair = await new RepairLoop(_gates, _logger, _rules, _processRunner).RunAsync(
             profile,
             request,
             workspace,

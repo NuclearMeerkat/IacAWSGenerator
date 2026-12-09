@@ -38,4 +38,7 @@ public sealed record SettingsOverlay
 
     /// <summary>Gets the raw monthly budget text, in USD.</summary>
     public string? Budget { get; init; }
+
+    /// <summary>Gets whether agents may run the checkers themselves while drafting.</summary>
+    public bool? Tools { get; init; }
 }

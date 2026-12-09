@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using IacAgent.Host.Configuration;
 
@@ -33,6 +33,7 @@ internal static class SettingsLoader
             ["autoApprove"] = Environment.GetEnvironmentVariable("IACAGENT_AUTO_APPROVE"),
             ["verbose"] = Environment.GetEnvironmentVariable("IACAGENT_VERBOSE"),
             ["budget"] = Environment.GetEnvironmentVariable("IACAGENT_BUDGET"),
+            ["tools"] = Environment.GetEnvironmentVariable("IACAGENT_TOOLS"),
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         return Read(configuration, "environment", errors);
@@ -59,6 +60,7 @@ internal static class SettingsLoader
             Temperature = BlankToNull(configuration["temperature"]),
             AutoApprove = ReadBool(configuration["autoApprove"], source, errors),
             Verbose = ReadBool(configuration["verbose"], source, errors),
+            Tools = ReadBool(configuration["tools"], source, errors),
         };
     }
 

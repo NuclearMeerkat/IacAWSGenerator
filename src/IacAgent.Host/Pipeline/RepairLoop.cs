@@ -9,7 +9,11 @@ using Microsoft.Extensions.Logging;
 namespace IacAgent.Host.Pipeline;
 
 /// <summary>Asks the developer for files, runs the gates, and stops on the loop rules.</summary>
-internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IReadOnlyList<IRedactionRule> rules)
+internal sealed class RepairLoop(
+    IReadOnlyList<IGate> gates,
+    ILogger logger,
+    IReadOnlyList<IRedactionRule> rules,
+    IProcessRunner processRunner)
 {
     private readonly Redactor _redactor = new(rules);
     public async Task<RepairResult> RunAsync(
@@ -64,7 +68,7 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
             ToolPolicy.Names.ScanSecurity,
             ToolPolicy.Names.ReadProjectFile);
         return policy.Enabled
-            ? new AgentToolbox(gates, outputDirectory, request.Existing, policy)
+            ? new AgentToolbox(gates, processRunner, outputDirectory, request.Existing, policy)
             : null;
     }
 

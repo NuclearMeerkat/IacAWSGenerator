@@ -21,6 +21,7 @@ namespace IacAgent.Host.Tools;
 internal sealed class AgentToolbox : IAgentTools
 {
     private readonly IReadOnlyList<IGate> _gates;
+    private readonly IProcessRunner _processRunner;
     private readonly string _workspace;
     private readonly ExistingConfiguration _existing;
     private readonly ToolPolicy _policy;
@@ -29,15 +30,18 @@ internal sealed class AgentToolbox : IAgentTools
     /// <summary>Creates a toolbox bound to one workspace.</summary>
     public AgentToolbox(
         IReadOnlyList<IGate> gates,
+        IProcessRunner processRunner,
         string workspace,
         ExistingConfiguration existing,
         ToolPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(gates);
+        ArgumentNullException.ThrowIfNull(processRunner);
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(existing);
         ArgumentNullException.ThrowIfNull(policy);
         _gates = gates;
+        _processRunner = processRunner;
         _workspace = workspace;
         _existing = existing;
         _policy = policy;
@@ -93,8 +97,26 @@ internal sealed class AgentToolbox : IAgentTools
         return _ledger.RunAsync(
             ToolPolicy.Names.ResourceSchema,
             resourceType + " " + attribute,
-            _ => Task.FromResult("Schema lookup is not wired up yet."),
+            token => SchemaAnswerAsync(resourceType, attribute, token),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Looks the argument up against the provider version this configuration actually pins, read from
+    /// the draft on disk. Before anything is written there is no pin to read, and the lookup falls
+    /// back to the provider default — which is the right answer to a question asked that early.
+    /// </summary>
+    private async Task<string> SchemaAnswerAsync(string resourceType, string? attribute, CancellationToken cancellationToken)
+    {
+        var index = await ProviderSchema.LoadAsync(_processRunner, PinnedProvider(), cancellationToken).ConfigureAwait(false);
+        return index is null
+            ? "The provider schema could not be read on this machine, so this cannot be checked. Write what the documentation says and let the gates check it."
+            : index.Describe(resourceType, attribute);
+    }
+
+    private string? PinnedProvider()
+    {
+        return ConfigurationReader.Read(_workspace)?.AwsProviderVersion;
     }
 
     /// <inheritdoc />

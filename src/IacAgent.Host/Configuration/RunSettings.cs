@@ -44,4 +44,11 @@ public sealed record RunSettings
 
     /// <summary>Gets the monthly budget in USD. Null means no budget gate.</summary>
     public decimal? MonthlyBudgetUsd { get; init; }
+
+    /// <summary>
+    /// Gets whether agents may run the checkers themselves while drafting. Off by default, and off is
+    /// the control arm: no toolbox is created, so nothing is attached to a model request and nothing
+    /// is said about tools in any prompt.
+    /// </summary>
+    public bool Tools { get; init; }
 }
