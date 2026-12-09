@@ -157,7 +157,7 @@ public static class BenchmarkCommand
             return combination.ErrorRow(failure ?? "The combination failed before run.json was written.");
         }
 
-        var scores = await ScanAsync(architecture, combination.Directory, document, cancellationToken).ConfigureAwait(false);
+        var scores = await ScanAsync(architecture, combination.Directory, combination.Task.Usage, document, cancellationToken).ConfigureAwait(false);
         return BenchmarkRow.Read(combination, document, scores);
     }
 
@@ -198,6 +198,7 @@ public static class BenchmarkCommand
     private static async Task<ScanResults> ScanAsync(
         IArchitectureScanner? architecture,
         string directory,
+        UsageLoad load,
         RunDocument document,
         CancellationToken cancellationToken)
     {
@@ -217,7 +218,7 @@ public static class BenchmarkCommand
         }
 
         var fixedUsd = await architecture.MonthlyFixedUsdAsync(directory, cancellationToken).ConfigureAwait(false);
-        var loadUsd = await architecture.MonthlyLoadUsdAsync(directory, cancellationToken).ConfigureAwait(false);
+        var loadUsd = await architecture.MonthlyLoadUsdAsync(directory, load, cancellationToken).ConfigureAwait(false);
         return new ScanResults(checkov, trivy, fixedUsd, loadUsd);
     }
 

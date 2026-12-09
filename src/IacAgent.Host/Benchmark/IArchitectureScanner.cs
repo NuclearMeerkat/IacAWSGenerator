@@ -13,10 +13,10 @@ internal interface IArchitectureScanner
     Task<decimal?> MonthlyFixedUsdAsync(string directory, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Monthly cost at the small reference load. Null when a usage-metered type has no load-table row,
-    /// because pricing that type at zero would understate the bill.
+    /// Monthly cost at the task's load. Null when a usage-metered type has no load-table row, because
+    /// pricing that type at zero would understate the bill.
     /// </summary>
-    Task<decimal?> MonthlyLoadUsdAsync(string directory, CancellationToken cancellationToken);
+    Task<decimal?> MonthlyLoadUsdAsync(string directory, UsageLoad load, CancellationToken cancellationToken);
 }
 
 /// <summary>What the post-run scanners found. Each part is null when its tool did not run.</summary>

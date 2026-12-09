@@ -39,12 +39,12 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
     }
 
     /// <summary>
-    /// The cost at the small reference load (1 million requests and 50 GB a month). A separate column
-    /// from the fixed figure, so a reader always knows which assumption a number carries.
+    /// The cost at the task's load. A separate column from the fixed figure, and the load is a column of
+    /// its own, so a reader always knows which assumption a number carries.
     /// </summary>
-    public Task<decimal?> MonthlyLoadUsdAsync(string directory, CancellationToken cancellationToken)
+    public Task<decimal?> MonthlyLoadUsdAsync(string directory, UsageLoad load, CancellationToken cancellationToken)
     {
-        return PriceAsync(directory, UsageLoad.Small, cancellationToken);
+        return PriceAsync(directory, load, cancellationToken);
     }
 
     /// <summary>

@@ -140,6 +140,7 @@ internal sealed record Combination(
             tGenMs,
             tCliMs,
             monthlyFixedUsd,
+            Task.Usage.Tier,
             monthlyLoadUsd,
             sPerf,
             sQuality,

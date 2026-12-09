@@ -18,12 +18,18 @@ internal sealed record UsageLoad(string Tier, int RequestsPerMonth, int StorageG
     /// <summary>Reads <c>usage</c> from requirements JSON. Anything else is the middle tier.</summary>
     public static UsageLoad FromRequirements(string? requirements)
     {
-        var tier = ReadTier(requirements);
+        return FromTier(ReadTier(requirements)) ?? Small;
+    }
+
+    /// <summary>The tier with this name, or null when there is none.</summary>
+    public static UsageLoad? FromTier(string? tier)
+    {
         return tier switch
         {
             "internal" => Internal,
+            "small" => Small,
             "busy" => Busy,
-            _ => Small,
+            _ => null,
         };
     }
 

@@ -38,10 +38,25 @@ public sealed class MonthlyCostScanTests
             File.WriteAllText(Path.Combine(directory, "main.tf"), Lambda);
             var infracost = new RecordingInfracost();
 
-            var cost = await new MisconfigScanner(infracost).MonthlyLoadUsdAsync(directory, CancellationToken.None);
+            var cost = await new MisconfigScanner(infracost).MonthlyLoadUsdAsync(directory, UsageLoad.Small, CancellationToken.None);
 
             Assert.True(infracost.SawProjectFile);
             Assert.Equal(3.5m, cost);
+        });
+    }
+
+    /// <summary>The task states its load; the scan must price at that load, not at a fixed one.</summary>
+    [Fact]
+    public async Task LoadScan_PricesAtTheTasksLoad()
+    {
+        await InDirectory(async directory =>
+        {
+            File.WriteAllText(Path.Combine(directory, "main.tf"), Lambda);
+            var infracost = new RecordingInfracost();
+
+            await new MisconfigScanner(infracost).MonthlyLoadUsdAsync(directory, UsageLoad.Busy, CancellationToken.None);
+
+            Assert.Contains("50000000", infracost.UsageFile, StringComparison.Ordinal);
         });
     }
 
@@ -54,7 +69,7 @@ public sealed class MonthlyCostScanTests
             File.WriteAllText(Path.Combine(directory, "main.tf"), """resource "aws_kinesis_stream" "s" { name = "s" }""");
             var infracost = new RecordingInfracost();
 
-            var cost = await new MisconfigScanner(infracost).MonthlyLoadUsdAsync(directory, CancellationToken.None);
+            var cost = await new MisconfigScanner(infracost).MonthlyLoadUsdAsync(directory, UsageLoad.Small, CancellationToken.None);
 
             Assert.Null(cost);
             Assert.Equal(0, infracost.Calls);
@@ -71,7 +86,7 @@ public sealed class MonthlyCostScanTests
             var scanner = new MisconfigScanner(new RecordingInfracost());
 
             await scanner.MonthlyFixedUsdAsync(directory, CancellationToken.None);
-            await scanner.MonthlyLoadUsdAsync(directory, CancellationToken.None);
+            await scanner.MonthlyLoadUsdAsync(directory, UsageLoad.Small, CancellationToken.None);
 
             Assert.Equal(before, Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories).Order().ToList());
         });
@@ -139,10 +154,14 @@ public sealed class MonthlyCostScanTests
 
         public List<string> Arguments { get; } = [];
 
+        public string UsageFile { get; private set; } = string.Empty;
+
         public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
         {
             Calls++;
             Arguments.AddRange(arguments);
+            var usage = Path.Combine(workingDirectory, InfracostUsage.UsageFile);
+            UsageFile = File.Exists(usage) ? File.ReadAllText(usage) : string.Empty;
             SawProjectFile = File.Exists(Path.Combine(workingDirectory, InfracostUsage.ProjectFile));
             SawTerraform = File.Exists(Path.Combine(workingDirectory, "main.tf"));
             return Task.FromResult(new ProcessResult(0, Report, string.Empty));

@@ -13,12 +13,18 @@ internal sealed record IntentPointer(
     IReadOnlyDictionary<string, string> ToAttr,
     IntentPointer? DifferentFrom)
 {
+    /// <summary>
+    /// How many distinct resources the references must reach. "Each Lambda has its own role" is three
+    /// functions pointing at three roles; one role shared by all of them reaches one.
+    /// </summary>
+    public int MinTargets { get; init; } = 1;
+
     public string Label => "pointsAt[" + string.Join('|', From) + "." + string.Join('|', Via) + "->" + To + "]";
 
     public bool IsMet(IReadOnlyList<TerraformResource> resources)
     {
         var targets = TargetNames(resources);
-        if (targets.Count == 0)
+        if (targets.Count < MinTargets)
         {
             return false;
         }
@@ -41,7 +47,7 @@ internal sealed record IntentPointer(
 
         foreach (var property in body.EnumerateObject())
         {
-            if (property.Name is "from" or "via" or "to" or "toAttr" || (allowDifferent && property.Name == "differentFrom"))
+            if (property.Name is "from" or "via" or "to" or "toAttr" or "min" || (allowDifferent && property.Name == "differentFrom"))
             {
                 continue;
             }
@@ -55,7 +61,25 @@ internal sealed record IntentPointer(
             different = Read(nested, taskId, allowDifferent: false);
         }
 
-        return new IntentPointer(ReadNames(body, "from", taskId), ReadNames(body, "via", taskId), ReadTo(body, taskId), ReadToAttr(body, taskId), different);
+        return new IntentPointer(ReadNames(body, "from", taskId), ReadNames(body, "via", taskId), ReadTo(body, taskId), ReadToAttr(body, taskId), different)
+        {
+            MinTargets = ReadMin(body, taskId),
+        };
+    }
+
+    private static int ReadMin(JsonElement body, string taskId)
+    {
+        if (!body.TryGetProperty("min", out var min))
+        {
+            return 1;
+        }
+
+        if (min.ValueKind != JsonValueKind.Number || !min.TryGetInt32(out var value) || value < 1)
+        {
+            throw new InvalidOperationException($"Task '{taskId}' pointsAt min must be a whole number of at least 1.");
+        }
+
+        return value;
     }
 
     private HashSet<string> TargetNames(IReadOnlyList<TerraformResource> resources)

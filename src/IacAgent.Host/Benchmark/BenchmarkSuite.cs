@@ -26,6 +26,13 @@ internal sealed record BenchmarkTask(string Id, string Prompt, decimal? Budget, 
 {
     /// <summary>Terraform already in the directory when the run starts. Empty for a greenfield task.</summary>
     public IReadOnlyList<GeneratedFile> Seed { get; init; } = [];
+
+    /// <summary>
+    /// The load the task's author read from the prompt, which the benchmark prices every arm at. Not
+    /// the model's guess: solo has no orchestrator to make one, and a score that moves with the guess
+    /// would compare guesses rather than designs.
+    /// </summary>
+    public UsageLoad Usage { get; init; } = UsageLoad.Small;
 }
 
 internal sealed record BenchmarkSuite(
@@ -293,10 +300,21 @@ internal sealed record BenchmarkSuite(
                 budget = parsed;
             }
 
-            tasks.Add(new BenchmarkTask(id, prompt, budget, IntentExpect.Read(item, id)) { Seed = ReadSeed(item, id) });
+            tasks.Add(new BenchmarkTask(id, prompt, budget, IntentExpect.Read(item, id)) { Seed = ReadSeed(item, id), Usage = ReadUsage(item, id) });
         }
 
         return tasks;
+    }
+
+    private static UsageLoad ReadUsage(JsonElement item, string id)
+    {
+        if (!item.TryGetProperty("usage", out var usage))
+        {
+            return UsageLoad.Small;
+        }
+
+        var tier = usage.ValueKind == JsonValueKind.String ? UsageLoad.FromTier(usage.GetString()) : null;
+        return tier ?? throw new InvalidOperationException($"Task '{id}' usage must be internal, small, or busy.");
     }
 
     private static IReadOnlyList<string> ReadScanners(JsonElement root)

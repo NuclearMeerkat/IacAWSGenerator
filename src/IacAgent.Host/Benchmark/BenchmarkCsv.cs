@@ -14,7 +14,7 @@ internal static class BenchmarkCsv
             "firstBlocking,peakBlocking,intentMet,missingGroups," +
             "sFunc,sArch,sTrivy," +
             "ckvCritical,ckvHigh,ckvMedium,ckvLow,trivyCritical,trivyHigh,trivyMedium,trivyLow," +
-            "tGenMs,tCliMs,monthlyFixedUsd,monthlyLoadUsd,sPerf,sQuality,e,error");
+            "tGenMs,tCliMs,monthlyFixedUsd,usage,monthlyLoadUsd,sPerf,sQuality,e,error");
         foreach (var row in rows)
         {
             builder.AppendLine(string.Join(',', row.Select(Quote)));
