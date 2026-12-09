@@ -86,6 +86,8 @@ public sealed class RunRecorder : IRunRecorder
             BlockingIssues = record.Gates.Sum(gate => gate.BlockingCount),
             AdvisoryIssues = record.Gates.Sum(gate => gate.IssueCount - gate.BlockingCount),
             CostUsd = record.Tokens.CostUsd,
+            ToolCalls = record.ToolCalls is null or { Count: 0 } ? null : record.ToolCalls,
+            ToolMs = record.ToolMs,
         });
         _costUsd = SumCost(_costUsd, record.Tokens.CostUsd);
     }
@@ -121,6 +123,8 @@ public sealed class RunRecorder : IRunRecorder
             BlockingIssues = last.BlockingIssues,
             AdvisoryIssues = last.AdvisoryIssues,
             CostUsd = SumCost(last.CostUsd, tokens.CostUsd),
+            ToolCalls = last.ToolCalls,
+            ToolMs = last.ToolMs,
         };
     }
 

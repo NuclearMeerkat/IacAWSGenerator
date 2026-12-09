@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace IacAgent.Host.Recording;
 
@@ -38,6 +38,21 @@ internal sealed class RunIterationDocument
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? CostUsd { get; init; }
+
+    /// <summary>
+    /// How many times each tool ran. Absent when tools were off, so a run with no entry and a run
+    /// where the model ignored every tool it was offered cannot be confused.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? ToolCalls { get; init; }
+
+    /// <summary>
+    /// Wall-clock milliseconds spent in tools. Counts towards local tool time, not decode time.
+    /// Omitted when zero, so a run with tools off records exactly what it recorded before they
+    /// existed — the control arm has to be unchanged to be a control.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long ToolMs { get; init; }
 }
 
 internal sealed class RunModelsDocument

@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Redaction;
@@ -37,7 +37,7 @@ internal sealed class RepairLoop(
             var tools = Toolbox(request, outputDirectory);
             var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, cancellationToken).ConfigureAwait(false);
             state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, cancellationToken).ConfigureAwait(false);
-            RecordIteration(recorder, state, turn.IterationTokens, openingTokens);
+            RecordIteration(recorder, state, turn.IterationTokens, openingTokens, tools);
             var next = DecideNext(state, loop);
             if (next == NextStep.Succeed)
             {
@@ -164,7 +164,12 @@ internal sealed class RepairLoop(
         };
     }
 
-    private static void RecordIteration(RunRecorder recorder, RepairState state, TokenCount iterationTokens, TokenCount openingTokens)
+    private static void RecordIteration(
+        RunRecorder recorder,
+        RepairState state,
+        TokenCount iterationTokens,
+        TokenCount openingTokens,
+        IAgentTools? tools)
     {
         var tokens = state.Repairs == 0 ? Add(openingTokens, iterationTokens) : iterationTokens;
         var gates = state.IterationResults.Select((result, index) => new GateSummary(
@@ -173,7 +178,7 @@ internal sealed class RepairLoop(
             result.Issues.Count,
             result.Issues.Count(issue => issue.IsBlocking),
             index < state.GateDurations.Count ? state.GateDurations[index] : 0)).ToList();
-        recorder.RecordIteration(new IterationRecord(state.Repairs + 1, gates, tokens));
+        recorder.RecordIteration(new IterationRecord(state.Repairs + 1, gates, tokens, tools?.Calls, tools?.ElapsedMs ?? 0));
     }
 
     private static NextStep DecideNext(RepairState state, LoopPolicy loop)
