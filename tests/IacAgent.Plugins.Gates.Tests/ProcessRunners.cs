@@ -28,8 +28,11 @@ internal sealed class ThrowingProcessRunner : IProcessRunner
 
 internal sealed class FmtProcessRunner(int fmtExitCode, string fmtError) : IProcessRunner
 {
+    public int Calls { get; private set; }
+
     public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
     {
+        Calls++;
         if (arguments.Count > 0 && arguments[0] == "fmt")
         {
             return Task.FromResult(new ProcessResult(fmtExitCode, string.Empty, fmtError));

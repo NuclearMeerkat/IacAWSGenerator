@@ -17,11 +17,45 @@ internal sealed class TerraformFmtValidateGate(IProcessRunner processRunner) : I
     public async Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(artifact);
+        if (!HasConfiguration(artifact.Directory))
+        {
+            return new GateResult(Name, false, [NoConfiguration]);
+        }
+
         var issues = new List<GateIssue>();
         issues.AddRange(await RunFmtAsync(artifact.Directory, cancellationToken).ConfigureAwait(false));
         await RunInitAsync(artifact.Directory, issues, cancellationToken).ConfigureAwait(false);
         issues.AddRange(await RunValidateAsync(artifact.Directory, cancellationToken).ConfigureAwait(false));
         return new GateResult(Name, issues.Count == 0, issues);
+    }
+
+    /// <summary>
+    /// Returned when the top folder holds no Terraform. <c>terraform validate</c> calls an empty
+    /// configuration valid, Checkov finds nothing in it and Infracost prices it at zero, so without
+    /// this every gate passed a run that built nothing: on 9 December a developer returned only
+    /// handler.py and the run was recorded as Succeeded with no resources.
+    /// </summary>
+    private static readonly GateIssue NoConfiguration = new(
+        string.Empty,
+        null,
+        "no-configuration",
+        "error",
+        "No Terraform configuration was produced: the project's top folder has no .tf file. Return the Terraform files at the top level, starting with main.tf.");
+
+    /// <summary>
+    /// Terraform reads the root module from the top folder only, in either syntax. Files in
+    /// subfolders are modules, or nothing, until something at the top level uses them.
+    /// </summary>
+    private static bool HasConfiguration(string directory)
+    {
+        return Directory.Exists(directory)
+            && Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly).Any(IsTerraformFile);
+    }
+
+    private static bool IsTerraformFile(string path)
+    {
+        return path.EndsWith(".tf", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".tf.json", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<IReadOnlyList<GateIssue>> RunFmtAsync(string directory, CancellationToken cancellationToken)
