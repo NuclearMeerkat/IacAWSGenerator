@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 using IacAgent.Core;
 
@@ -30,7 +30,7 @@ internal sealed class SecurityReviewerAgent(IModelRouter router, IEnumerable<IRe
 
         var builder = new StringBuilder();
         TaskText.Append(builder, context);
-        AppendConfiguration(builder, context.Artifact);
+        TaskText.AppendFiles(builder, "Configuration:", context.Artifact);
         builder.AppendLine();
         builder.AppendLine("Advisory findings:");
         foreach (var issue in findings)
@@ -45,23 +45,6 @@ internal sealed class SecurityReviewerAgent(IModelRouter router, IEnumerable<IRe
             rules,
             cancellationToken).ConfigureAwait(false);
         var trimmed = text.Trim();
-        return new AgentResult([], Review: trimmed, Tokens: tokens, RequestsRevision: trimmed.StartsWith("REVISE:", StringComparison.Ordinal));
-    }
-
-    private static void AppendConfiguration(StringBuilder builder, Artifact? artifact)
-    {
-        if (artifact is null || artifact.Files.Count == 0)
-        {
-            return;
-        }
-
-        builder.AppendLine();
-        builder.AppendLine("Configuration:");
-        foreach (var file in artifact.Files)
-        {
-            builder.AppendLine();
-            builder.Append("File ").Append(file.RelativePath).AppendLine(":");
-            builder.AppendLine(file.Content);
-        }
+        return new AgentResult([], Review: trimmed, Tokens: tokens, RequestsRevision: Revision.IsRequested(trimmed));
     }
 }

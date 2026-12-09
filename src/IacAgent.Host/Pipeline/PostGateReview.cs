@@ -9,7 +9,12 @@ using Microsoft.Extensions.Logging;
 namespace IacAgent.Host.Pipeline;
 
 /// <summary>What the reviewers said after a passing attempt, and whether one of them asked for another pass.</summary>
-internal sealed record ReviewRound(TokenCount Tokens, bool RequestsRevision, string Notes);
+/// <param name="Requests">
+/// Only the reviews that asked for a revision. The others are summaries for review.md; sent to the
+/// developer they read as a list of advisory findings to fix, which is how a design grows resources
+/// nobody asked for.
+/// </param>
+internal sealed record ReviewRound(TokenCount Tokens, bool RequestsRevision, string Notes, string Requests);
 
 /// <summary>
 /// Runs every reviewer after the gates, including when there is nothing advisory to show. A reviewer
@@ -36,22 +41,25 @@ internal sealed class PostGateReview(
         var reviewers = profile.Agents.Where(agent => agent.Role == AgentRole.Reviewer).ToList();
         if (reviewers.Count == 0)
         {
-            return new ReviewRound(new TokenCount(0, 0), false, string.Empty);
+            return new ReviewRound(new TokenCount(0, 0), false, string.Empty, string.Empty);
         }
 
         var shown = await WithTrivyAsync(request, directory, results, cancellationToken).ConfigureAwait(false);
         var tokens = new TokenCount(0, 0);
         var notes = new List<string>();
-        var revise = false;
+        var requests = new List<string>();
         foreach (var reviewer in reviewers)
         {
             logger.LogInformation("Running agent {Agent}.", reviewer.Name);
             var result = await reviewer.RunAsync(Context(request, directory, requirements, files, shown, briefs, reviewer), cancellationToken).ConfigureAwait(false);
             tokens = result.Tokens is null ? tokens : tokens.Plus(result.Tokens);
-            revise |= result.RequestsRevision;
             if (!string.IsNullOrWhiteSpace(result.Review))
             {
                 notes.Add(result.Review.Trim());
+                if (result.RequestsRevision)
+                {
+                    requests.Add(result.Review.Trim());
+                }
             }
         }
 
@@ -61,7 +69,7 @@ internal sealed class PostGateReview(
             await File.WriteAllTextAsync(Path.Combine(directory, "review.md"), _redactor.Redact(text), cancellationToken).ConfigureAwait(false);
         }
 
-        return new ReviewRound(tokens, revise, text);
+        return new ReviewRound(tokens, requests.Count > 0, text, string.Join("\n\n", requests));
     }
 
     private AgentContext Context(

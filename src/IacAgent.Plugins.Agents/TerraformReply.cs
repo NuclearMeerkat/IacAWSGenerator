@@ -13,36 +13,52 @@ internal static class TerraformReply
     {
         var builder = new StringBuilder();
         TaskText.Append(builder, context);
-        AppendDesignNotes(builder, context.DesignNotes);
+        var blocking = Blocking(context.GateResults);
+        if (IsRevision(context, blocking))
+        {
+            builder.AppendLine();
+            builder.AppendLine("Every gate passed. A reviewer asked for this change. Make only this change and return the files you change:");
+            builder.AppendLine(context.DesignNotes!.Trim());
+        }
+        else
+        {
+            AppendDesignNotes(builder, context.DesignNotes);
+        }
+
         if (context.GateResults is null)
         {
             return builder.ToString();
         }
 
-        builder.AppendLine();
-        builder.AppendLine("Fix the cited resources. Do not add a VPC, NAT gateway, KMS key, or code-signing resource unless an issue names it.");
-        builder.AppendLine("Gate issues:");
-        foreach (var result in context.GateResults.Where(result => !result.Passed))
+        if (blocking.Count > 0)
         {
-            foreach (var issue in result.Issues.Where(issue => issue.IsBlocking))
+            builder.AppendLine();
+            builder.AppendLine("Fix the cited resources. Do not add a VPC, NAT gateway, KMS key, or code-signing resource unless an issue names it.");
+            builder.AppendLine("Gate issues:");
+            foreach (var (gate, issue) in blocking)
             {
-                builder.Append(result.GateName).Append(' ').Append(issue.File).Append(':').Append(issue.Line).Append(' ');
+                builder.Append(gate).Append(' ').Append(issue.File).Append(':').Append(issue.Line).Append(' ');
                 builder.Append('[').Append(issue.Severity).Append("] ").Append(issue.RuleId).Append(": ").AppendLine(issue.Message);
             }
         }
 
-        if (context.Artifact is not null)
-        {
-            foreach (var file in context.Artifact.Files)
-            {
-                builder.AppendLine();
-                builder.AppendLine($"File {file.RelativePath}:");
-                builder.AppendLine(file.Content);
-            }
-        }
-
+        TaskText.AppendFiles(builder, null, context.Artifact);
         AppendOtherFiles(builder, context.OtherFiles);
         return builder.ToString();
+    }
+
+    private static List<(string Gate, GateIssue Issue)> Blocking(IReadOnlyList<GateResult>? results)
+    {
+        return (results ?? [])
+            .Where(result => !result.Passed)
+            .SelectMany(result => result.Issues.Where(issue => issue.IsBlocking).Select(issue => (result.GateName, issue)))
+            .ToList();
+    }
+
+    /// <summary>A repair turn with nothing blocking and a reviewer's request is the one revision a reviewer may ask for.</summary>
+    private static bool IsRevision(AgentContext context, List<(string Gate, GateIssue Issue)> blocking)
+    {
+        return context.GateResults is not null && blocking.Count == 0 && Revision.IsRequested(context.DesignNotes);
     }
 
     private static void AppendDesignNotes(StringBuilder builder, string? notes)

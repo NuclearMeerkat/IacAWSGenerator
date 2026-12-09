@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 using IacAgent.Core;
 using IacAgent.Host;
@@ -449,6 +449,31 @@ public sealed class RepairLoopTests
         }
     }
 
+    /// <summary>
+    /// A summary reviewer lists advisory findings. Sent to the developer on a revision, that list reads
+    /// as work to do, which is how a design grows resources nobody asked for. Only the request goes.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_Revision_SendsOnlyTheRequestNotTheOtherReviews()
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            var developer = new NotesRecordingDeveloper();
+            var runner = RepairLoopFixture.CreateRunner(developer, new KeepGate(), reviewer: new ReviseReviewer(), advisor: new SummaryReviewer());
+
+            await runner.RunAsync(RepairLoopFixture.Request(directory), CancellationToken.None);
+
+            Assert.Equal(2, developer.Notes.Count);
+            Assert.Equal("REVISE: drop it", developer.Notes[1]);
+            Assert.Contains(SummaryReviewer.Text, await File.ReadAllTextAsync(Path.Combine(directory, "review.md")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task RunAsync_RevisionFailsAGate_RestoresThePassingFiles()
     {
@@ -482,6 +507,35 @@ public sealed class RepairLoopTests
             Calls++;
             var body = Calls == 1 ? "keep\n" : "broken\n";
             return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", body)]));
+        }
+    }
+
+    private sealed class NotesRecordingDeveloper : IAgent
+    {
+        public List<string?> Notes { get; } = [];
+
+        public string Name => "developer";
+
+        public AgentRole Role => AgentRole.Developer;
+
+        public Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            Notes.Add(context.DesignNotes);
+            return Task.FromResult(new AgentResult([], Files: [new GeneratedFile("main.tf", "keep\n")]));
+        }
+    }
+
+    private sealed class SummaryReviewer : IAgent
+    {
+        public const string Text = "Advisory: add a KMS key, a DLQ, X-Ray and a VPC.";
+
+        public string Name => "security-reviewer";
+
+        public AgentRole Role => AgentRole.Reviewer;
+
+        public Task<AgentResult> RunAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentResult([], Review: Text));
         }
     }
 

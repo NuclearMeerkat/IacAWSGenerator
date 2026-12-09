@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 using IacAgent.Core;
 
@@ -35,6 +35,28 @@ internal static class TaskText
         var builder = new StringBuilder();
         Append(builder, context);
         return builder.ToString();
+    }
+
+    /// <summary>Writes each file under a "File path:" line. Nothing when there are no files.</summary>
+    public static void AppendFiles(StringBuilder builder, string? heading, Artifact? artifact)
+    {
+        if (artifact is null || artifact.Files.Count == 0)
+        {
+            return;
+        }
+
+        if (heading is not null)
+        {
+            builder.AppendLine();
+            builder.AppendLine(heading);
+        }
+
+        foreach (var file in artifact.Files)
+        {
+            builder.AppendLine();
+            builder.Append("File ").Append(file.RelativePath).AppendLine(":");
+            builder.AppendLine(file.Content);
+        }
     }
 
     private static void AppendSection(StringBuilder builder, string heading, string? body)

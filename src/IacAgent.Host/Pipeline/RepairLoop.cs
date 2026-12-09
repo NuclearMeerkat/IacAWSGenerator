@@ -285,7 +285,7 @@ internal sealed class RepairLoop(
         var accepted = state;
         var revising = state with { Repairs = Math.Max(state.Repairs, 1) };
         var tools = Toolbox(developers[0], request, outputDirectory);
-        var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, review.Notes, assumptions, revising, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
+        var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, review.Requests, assumptions, revising, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
         var revised = await WriteAndCheckAsync(outputDirectory, revising, turn, request.Existing, requirements, cancellationToken).ConfigureAwait(false);
         if (revised.LastResults.All(result => result.Passed))
         {

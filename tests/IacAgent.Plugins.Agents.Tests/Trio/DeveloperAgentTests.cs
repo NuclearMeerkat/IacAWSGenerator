@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
 namespace IacAgent.Plugins.Agents.Tests.Trio;
 
@@ -35,6 +35,63 @@ public sealed class DeveloperAgentTests
         Assert.DoesNotContain("log group", client.LastSystem!, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("hello API", client.LastSystem, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Create only the resources the requirements name", client.LastSystem, StringComparison.Ordinal);
+    }
+
+    /// <summary>A revision arrives after every gate passed. It is a request, not advice, and has no issue list.</summary>
+    [Fact]
+    public async Task RunAsync_Revision_PresentsTheRequestWithoutAnEmptyIssueList()
+    {
+        var client = new ScriptedChatClient("""{"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+        var passed = new GateResult("checkov", true, [new GateIssue("main.tf", 1, "CKV_AWS_1", "LOW", "advisory", IsBlocking: false)]);
+        var context = new AgentContext("hello", true, """{"summary":"api"}""", new Artifact(".", [new GeneratedFile("main.tf", "resource")]), [passed], DesignNotes: "REVISE: set memory_size to 128 on aws_lambda_function.api");
+
+        await developer.RunAsync(context, CancellationToken.None);
+
+        Assert.Contains("A reviewer asked for this change", client.LastUser, StringComparison.Ordinal);
+        Assert.Contains("memory_size", client.LastUser, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gate issues:", client.LastUser, StringComparison.Ordinal);
+        Assert.DoesNotContain("Design notes:", client.LastUser, StringComparison.Ordinal);
+        Assert.DoesNotContain("CKV_AWS_1", client.LastUser, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_Repair_ListsOnlyBlockingIssues()
+    {
+        var client = new ScriptedChatClient("""{"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+        var failed = new GateResult("checkov", false,
+        [
+            new GateIssue("main.tf", 3, "CKV_AWS_24", "HIGH", "SSH open"),
+            new GateIssue("main.tf", 1, "CKV_AWS_1", "LOW", "advisory", IsBlocking: false),
+        ]);
+        var context = new AgentContext("hello", true, """{"summary":"api"}""", new Artifact(".", [new GeneratedFile("main.tf", "resource")]), [failed], DesignNotes: "Use one Lambda.");
+
+        await developer.RunAsync(context, CancellationToken.None);
+
+        Assert.Contains("Gate issues:", client.LastUser, StringComparison.Ordinal);
+        Assert.Contains("CKV_AWS_24", client.LastUser, StringComparison.Ordinal);
+        Assert.DoesNotContain("CKV_AWS_1:", client.LastUser, StringComparison.Ordinal);
+        Assert.Contains("Design notes:", client.LastUser, StringComparison.Ordinal);
+    }
+
+    /// <summary>"Tag every resource" put tags on aws_lambda_permission and failed validate (6 December, solo).</summary>
+    [Theory]
+    [InlineData("trio")]
+    [InlineData("solo")]
+    public async Task RunAsync_SystemPrompt_TagsThroughDefaultTagsNotEveryResource(string profile)
+    {
+        var client = new ScriptedChatClient("""{"assumptions":[],"files":[{"path":"main.tf","content":"ok\n"}]}""");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile(profile).Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        await developer.RunAsync(new AgentContext("hello", true, """{"summary":"api"}"""), CancellationToken.None);
+
+        Assert.Contains("default_tags", client.LastSystem, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tag every resource", client.LastSystem, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("return every file you change complete", client.LastSystem, StringComparison.Ordinal);
     }
 
     [Fact]

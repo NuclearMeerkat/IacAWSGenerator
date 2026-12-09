@@ -24,6 +24,18 @@ public sealed class OrchestratorAgentTests
         Assert.DoesNotContain("eu-west-1", client.LastSystem, StringComparison.Ordinal);
     }
 
+    /// <summary>The cost scan reads requirements.usage. Without it in the schema every run priced at "small".</summary>
+    [Fact]
+    public async Task RunAsync_SystemPrompt_AsksForAUsageTier()
+    {
+        var client = new ScriptedChatClient(Asking);
+        await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.Contains("\"usage\":", client.LastSystem, StringComparison.Ordinal);
+        Assert.Contains("`internal`", client.LastSystem, StringComparison.Ordinal);
+        Assert.Contains("`busy`", client.LastSystem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RunAsync_AutoApprove_MakesOneCallAndAsksNothing()
     {
