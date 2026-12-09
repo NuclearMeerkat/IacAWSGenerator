@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 using IacAgent.Core;
@@ -82,10 +82,11 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
             return new ModelTurn(reply, tokens);
         }
 
+        // No history between calls: the retry restates the input, without the bad reply.
         (text, var retryTokens) = await ChatText.CompleteAsync(
             call,
             systemPrompt,
-            "The previous reply was not the requirements JSON object. Reply with only that object. Do not repeat the previous reply.",
+            "Your previous reply was not the requirements JSON object. Answer the input below again, replying with only that object.\n\n" + user,
             rules,
             cancellationToken).ConfigureAwait(false);
         return new ModelTurn(ReadReply(text), tokens.Plus(retryTokens));

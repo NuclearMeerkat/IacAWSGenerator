@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 using IacAgent.Core;
@@ -85,10 +85,12 @@ internal static class TerraformReply
             return new AgentResult(assumptions, Files: files, Tokens: tokens);
         }
 
+        // A call has no history, so the retry has to restate the request or the model has nothing
+        // to answer. The bad reply is left out: on a long output it is the expensive part.
         var (repaired, retryTokens) = await ChatText.CompleteAsync(
             call,
             systemPrompt,
-            "The previous reply was not a files JSON object. Reply with only {\"files\":[{\"path\":\"main.tf\",\"content\":\"...\"}]}. Do not repeat the previous reply.",
+            "Your previous reply was not a files JSON object. Answer the request below again, replying with only {\"files\":[{\"path\":\"main.tf\",\"content\":\"...\"}]}.\n\n" + userPrompt,
             rules,
             cancellationToken).ConfigureAwait(false);
         tokens = tokens.Plus(retryTokens);
