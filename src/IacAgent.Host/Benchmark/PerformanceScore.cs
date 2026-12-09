@@ -1,3 +1,4 @@
+﻿using IacAgent.Core;
 using IacAgent.Host.Recording;
 
 namespace IacAgent.Host.Benchmark;
@@ -14,7 +15,7 @@ internal static class PerformanceScore
         {
             foreach (var gate in iteration.Gates)
             {
-                if (gate.Name is "validate" or "checkov")
+                if (gate.Name is KnownGates.Validate or KnownGates.Checkov)
                 {
                     sum += gate.DurationMs;
                 }

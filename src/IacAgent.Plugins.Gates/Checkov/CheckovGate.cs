@@ -8,7 +8,7 @@ namespace IacAgent.Plugins.Gates.Checkov;
 internal sealed class CheckovGate(IProcessRunner processRunner, CheckovOptions options) : IGate
 {
     /// <inheritdoc />
-    public string Name => "checkov";
+    public string Name => KnownGates.Checkov;
 
     /// <inheritdoc />
     public int Order => 20;

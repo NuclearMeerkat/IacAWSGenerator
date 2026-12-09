@@ -8,7 +8,7 @@ namespace IacAgent.Plugins.Gates.Validate;
 internal sealed class TerraformFmtValidateGate(IProcessRunner processRunner) : IGate
 {
     /// <inheritdoc />
-    public string Name => "validate";
+    public string Name => KnownGates.Validate;
 
     /// <inheritdoc />
     public int Order => 10;

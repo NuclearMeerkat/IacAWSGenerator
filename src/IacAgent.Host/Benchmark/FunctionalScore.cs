@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 
+using IacAgent.Core;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Terraform;
 
@@ -8,8 +9,6 @@ namespace IacAgent.Host.Benchmark;
 /// <summary>Scores one run for functional fit. Each factor is separate so later formulas can reuse it.</summary>
 internal static class FunctionalScore
 {
-    private const string ValidateGate = "validate";
-
     /// <summary>1 when validate passed and the configuration contains resources. Otherwise 0.</summary>
     public static int VGate(IReadOnlyList<RunGateDocument>? gates, int resourceCount)
     {
@@ -24,7 +23,7 @@ internal static class FunctionalScore
     /// <summary>Whether the recorded gates show a passing validate. Also decides whether a design is worth pricing.</summary>
     public static bool ValidatePassed(IReadOnlyList<RunGateDocument>? gates)
     {
-        return gates?.Any(gate => gate.Name == ValidateGate && gate.Passed) == true;
+        return gates?.Any(gate => gate.Name == KnownGates.Validate && gate.Passed) == true;
     }
 
     /// <summary>Passed weight divided by total weight. Null when the task has no list.</summary>

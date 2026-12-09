@@ -26,7 +26,7 @@ public sealed class PlanReviewer(IEnumerable<IGate> gates, IModelRouter router, 
         var redactedPlan = _redactor.Redact(plan);
         _ = JsonDocument.Parse(redactedPlan);
 
-        var checkov = gates.Single(gate => gate.Name == "checkov");
+        var checkov = gates.Single(gate => gate.Name == KnownGates.Checkov);
         var result = await checkov.CheckAsync(new Artifact(sourceDirectory, []), cancellationToken).ConfigureAwait(false);
         var findings = result.Issues
             .Select(issue => issue with { Message = _redactor.Redact(issue.Message) })

@@ -10,9 +10,6 @@ namespace IacAgent.Host.Pipeline;
 /// <summary>Asks the developer for files, runs the gates, and stops on the loop rules.</summary>
 internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IReadOnlyList<IRedactionRule> rules)
 {
-    private const string ValidateGate = "validate";
-    private const string InfracostGate = "infracost";
-
     private readonly Redactor _redactor = new(rules);
     public async Task<RepairResult> RunAsync(
         PipelineProfile profile,
@@ -215,8 +212,8 @@ internal sealed class RepairLoop(IReadOnlyList<IGate> gates, ILogger logger, IRe
 
     private static bool SkipInfracost(IGate gate, List<GatePass> results)
     {
-        return gate.Name == InfracostGate
-            && results.Exists(pass => pass.Result.GateName == ValidateGate && !pass.Result.Passed);
+        return gate.Name == KnownGates.Infracost
+            && results.Exists(pass => pass.Result.GateName == KnownGates.Validate && !pass.Result.Passed);
     }
 
     private async Task<GatePass> RunGateAsync(IGate gate, Artifact artifact, CancellationToken cancellationToken)

@@ -9,7 +9,7 @@ namespace IacAgent.Plugins.Gates.Infracost;
 internal sealed class InfracostGate(IProcessRunner processRunner, BudgetLimit budget) : IGate
 {
     /// <inheritdoc />
-    public string Name => "infracost";
+    public string Name => KnownGates.Infracost;
 
     /// <inheritdoc />
     public int Order => 30;
