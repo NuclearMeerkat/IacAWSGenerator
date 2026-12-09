@@ -55,7 +55,7 @@ dotnet run --project src/IacAgent.Cli -- doctor
 dotnet run --project src/IacAgent.Cli -- generate "API Gateway with a Lambda" --profile trio --out ./out
 ```
 
-`doctor` exits with code `20` when Terraform, Checkov, or model access is missing, and it prints a fix for each problem. `generate` writes `run.json`. The schema is in [docs/run-json.md](docs/run-json.md).
+`doctor` exits with code `20` when Terraform, Checkov, or model access is missing, and it prints a fix for each problem. When model access is fine it makes one short paid call to the strong model, declaring a tool and asking for it, and reports `function-calling` as ok when the model calls it. That check is advisory and never fails `doctor`: a model without tool support only makes a tools comparison meaningless. Set `IACAGENT_MODEL_STRONG` to probe a different model. `generate` writes `run.json`. The schema is in [docs/run-json.md](docs/run-json.md).
 
 ```text
 dotnet run --project src/IacAgent.Cli -- review --plan plan.json

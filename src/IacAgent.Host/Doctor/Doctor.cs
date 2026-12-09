@@ -16,14 +16,17 @@ public sealed class Doctor
 
     private readonly IProcessRunner _processRunner;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IModelRouter _router;
 
-    /// <summary>Creates a doctor that probes tools through the process runner.</summary>
-    public Doctor(IProcessRunner processRunner, IHttpClientFactory httpClientFactory)
+    /// <summary>Creates a doctor that probes tools through the process runner and the model through the router.</summary>
+    public Doctor(IProcessRunner processRunner, IHttpClientFactory httpClientFactory, IModelRouter router)
     {
         ArgumentNullException.ThrowIfNull(processRunner);
         ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(router);
         _processRunner = processRunner;
         _httpClientFactory = httpClientFactory;
+        _router = router;
     }
 
     /// <summary>Runs every prerequisite check.</summary>
@@ -36,8 +39,16 @@ public sealed class Doctor
             await CheckToolAsync("checkov", ["--version"], required: true, CheckovFix, cancellationToken).ConfigureAwait(false),
             await CheckToolAsync("infracost", ["--version"], required: false, InfracostFix, cancellationToken).ConfigureAwait(false),
             await CheckToolAsync("trivy", ["--version"], required: false, TrivyFix, cancellationToken).ConfigureAwait(false),
-            await CheckModelAsync(request, cancellationToken).ConfigureAwait(false),
         };
+        var model = await CheckModelAsync(request, cancellationToken).ConfigureAwait(false);
+        checks.Add(model);
+
+        // The probe is a paid call, and with no reachable model it can only repeat the failure above.
+        if (model.Passed)
+        {
+            checks.Add(await FunctionCallingProbe.CheckAsync(_router, cancellationToken).ConfigureAwait(false));
+        }
+
         return new DoctorReport(checks);
     }
 
