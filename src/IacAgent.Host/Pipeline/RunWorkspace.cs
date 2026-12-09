@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Pipeline;
+﻿namespace IacAgent.Host.Pipeline;
 
 /// <summary>Keeps one run's files away from the output directory until the run finishes.</summary>
 internal static class RunWorkspace
@@ -26,13 +26,11 @@ internal static class RunWorkspace
             CopyIfExists(workspace, outputDirectory, relative);
         }
 
-        CopyIfExists(workspace, outputDirectory, InfracostProject);
-        CopyIfExists(workspace, outputDirectory, InfracostUsageFile);
+        // The Infracost project and usage files are written into the workspace for the cost gate and
+        // stay there. Publishing them would overwrite a user's own infracost.yml in an existing project
+        // and leave two files in every output directory nobody asked for.
         Archive(outputDirectory);
     }
-
-    private const string InfracostProject = "infracost.yml";
-    private const string InfracostUsageFile = "infracost-usage.yml";
 
     /// <summary>
     /// Keeps a copy under <c>.iacagent/runs/&lt;runId&gt;/</c>. The copy at the output root stays,
@@ -66,8 +64,6 @@ internal static class RunWorkspace
         CopyArchived(outputDirectory, folder, "run.json");
         CopyArchived(outputDirectory, folder, "escalation.md");
         CopyArchived(outputDirectory, folder, "review.md");
-        CopyArchived(outputDirectory, folder, InfracostProject);
-        CopyArchived(outputDirectory, folder, InfracostUsageFile);
         foreach (var relative in ReadFiles(runJson))
         {
             CopyArchived(outputDirectory, folder, relative);

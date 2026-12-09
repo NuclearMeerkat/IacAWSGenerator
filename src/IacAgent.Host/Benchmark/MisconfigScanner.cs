@@ -25,28 +25,80 @@ internal sealed class MisconfigScanner(IProcessRunner runner) : IArchitectureSca
     }
 
     /// <summary>
-    /// Prices the directory at the small load when every usage-metered type has a row. A metered type
-    /// with no row leaves the figure empty: zero would understate that type. A directory with no
-    /// metered type is the standing charge only.
+    /// The standing charge only: a scan with no usage file, so anything metered per request or per
+    /// gigabyte reads as zero. This is the figure the 7 December baseline recorded, and its meaning
+    /// must not move under the same column name.
     /// </summary>
-    public async Task<decimal?> MonthlyFixedUsdAsync(string directory, CancellationToken cancellationToken)
+    public Task<decimal?> MonthlyFixedUsdAsync(string directory, CancellationToken cancellationToken)
     {
-        if (InfracostUsage.IsIncomplete(directory))
+        return PriceAsync(directory, load: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// The cost at the small reference load (1 million requests and 50 GB a month). A separate column
+    /// from the fixed figure, so a reader always knows which assumption a number carries.
+    /// </summary>
+    public Task<decimal?> MonthlyLoadUsdAsync(string directory, CancellationToken cancellationToken)
+    {
+        return PriceAsync(directory, UsageLoad.Small, cancellationToken);
+    }
+
+    /// <summary>
+    /// Prices a scratch copy. Infracost reads any infracost.yml it finds, so scanning the result folder
+    /// directly would let a stray usage file decide which of the two figures came out, and writing one
+    /// there would change a run's recorded artifacts after the fact.
+    /// </summary>
+    private async Task<decimal?> PriceAsync(string directory, UsageLoad? load, CancellationToken cancellationToken)
+    {
+        var scratch = Directory.CreateTempSubdirectory("iacagent-price-").FullName;
+        try
         {
-            return null;
+            CopyConfiguration(directory, scratch);
+            if (load is not null && !InfracostUsage.TryWrite(scratch, load))
+            {
+                return null;
+            }
+
+            var output = await RunAsync(
+                "infracost",
+                ["scan", ".", "--json", "--currency", "USD", "--no-color"],
+                scratch,
+                cancellationToken).ConfigureAwait(false);
+            return output is null ? null : MonthlyCostReader.FixedUsd(output);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    private static readonly string[] SkippedFolders = [".iacagent", ".terraform", ".git"];
+
+    private static void CopyConfiguration(string source, string destination)
+    {
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            var name = Path.GetFileName(file);
+            if (name is InfracostUsage.ProjectFile or InfracostUsage.UsageFile)
+            {
+                continue;
+            }
+
+            File.Copy(file, Path.Combine(destination, name));
         }
 
-        if (!InfracostUsage.HasProjectFile(directory))
+        foreach (var folder in Directory.EnumerateDirectories(source))
         {
-            InfracostUsage.TryWrite(directory, UsageLoad.Small);
-        }
+            var name = Path.GetFileName(folder);
+            if (SkippedFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
-        var output = await RunAsync(
-            "infracost",
-            ["scan", ".", "--json", "--currency", "USD", "--no-color"],
-            directory,
-            cancellationToken).ConfigureAwait(false);
-        return output is null ? null : MonthlyCostReader.FixedUsd(output);
+            var target = Path.Combine(destination, name);
+            Directory.CreateDirectory(target);
+            CopyConfiguration(folder, target);
+        }
     }
 
     private async Task<string?> RunAsync(string fileName, IReadOnlyList<string> arguments, string directory, CancellationToken cancellationToken)

@@ -96,6 +96,7 @@ internal sealed record Combination(
         string tGenMs,
         string tCliMs,
         string monthlyFixedUsd,
+        string monthlyLoadUsd,
         string sPerf,
         string sQuality,
         string efficiency,
@@ -139,6 +140,7 @@ internal sealed record Combination(
             tGenMs,
             tCliMs,
             monthlyFixedUsd,
+            monthlyLoadUsd,
             sPerf,
             sQuality,
             efficiency,
@@ -148,7 +150,7 @@ internal sealed record Combination(
 
     public IReadOnlyList<string> ErrorRow(string message)
     {
-        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, string.Empty, error: message);
+        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, error: message);
     }
 
     /// <summary>
@@ -242,6 +244,7 @@ internal static class BenchmarkRow
             genMs.ToString(CultureInfo.InvariantCulture),
             cliMs.ToString(CultureInfo.InvariantCulture),
             scores.MonthlyFixedUsd?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            scores.MonthlyLoadUsd?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             FunctionalScore.Format(sPerf),
             FunctionalScore.Format(quality),
             FunctionalScore.Format(QualityScore.Efficiency(quality, document.CostUsd)),

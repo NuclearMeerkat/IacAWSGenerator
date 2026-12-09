@@ -212,10 +212,14 @@ public static class BenchmarkCommand
 
         // Infracost's Terraform parser is what spent three minutes per iteration on the configurations
         // that did not validate. Pricing one is pointless anyway, so only ask when validate passed.
-        var cost = FunctionalScore.ValidatePassed(LastGates(document))
-            ? await architecture.MonthlyFixedUsdAsync(directory, cancellationToken).ConfigureAwait(false)
-            : null;
-        return new ScanResults(checkov, trivy, cost);
+        if (!FunctionalScore.ValidatePassed(LastGates(document)))
+        {
+            return new ScanResults(checkov, trivy, null);
+        }
+
+        var fixedUsd = await architecture.MonthlyFixedUsdAsync(directory, cancellationToken).ConfigureAwait(false);
+        var loadUsd = await architecture.MonthlyLoadUsdAsync(directory, cancellationToken).ConfigureAwait(false);
+        return new ScanResults(checkov, trivy, fixedUsd, loadUsd);
     }
 
     private static IReadOnlyList<RunGateDocument>? LastGates(RunDocument document)
