@@ -73,7 +73,23 @@ internal static class ChatText
         var output = (int)(response.Usage?.OutputTokenCount ?? 0);
         var cost = ReadCost(response.Usage) ?? call.Router.EstimateCostUsd(call.ModelId, input, output);
         var decode = ChatTiming.DecodeMs(firstToken, clock.ElapsedMilliseconds);
-        return (response.Text ?? string.Empty, new TokenCount(input, output, cost, decode));
+        return (AnswerText(response), new TokenCount(input, output, cost, decode));
+    }
+
+    /// <summary>
+    /// The text of the last assistant message that has any: the model's answer.
+    /// </summary>
+    /// <remarks>
+    /// With tools a response holds every round trip, and <see cref="ChatResponse.Text"/> joins the text
+    /// of all of them. A model that writes its files JSON beside a tool call and again as its answer
+    /// produced two objects back to back, which no parser accepts: in the pilot a developer whose draft
+    /// had just passed every check was recorded as giving no files. Without tools there is one message
+    /// and this is the same text as before.
+    /// </remarks>
+    private static string AnswerText(ChatResponse response)
+    {
+        var answer = response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant && !string.IsNullOrWhiteSpace(message.Text));
+        return answer?.Text ?? response.Text ?? string.Empty;
     }
 
     private static decimal? ReadCost(UsageDetails? usage)

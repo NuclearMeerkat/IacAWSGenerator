@@ -159,3 +159,38 @@ internal sealed class ScriptedChatClient(params string[] responses) : IChatClien
         };
     }
 }
+
+/// <summary>
+/// Streams one response the way a tool-calling client does: the model's text beside a tool call, the
+/// tool's result, then the model's final text, each assistant turn its own message.
+/// </summary>
+internal sealed class RoundTripChatClient(string beforeTool, string answer) : IChatClient
+{
+    public int Calls { get; private set; }
+
+    public void Dispose()
+    {
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null)
+    {
+        return null;
+    }
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException("Agents stream.");
+    }
+
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(beforeTool), new FunctionCallContent("call-1", "check")]) { MessageId = "first" };
+        yield return new ChatResponseUpdate(ChatRole.Tool, [new FunctionResultContent("call-1", "Every gate passes this draft.")]) { MessageId = "tool" };
+        yield return new ChatResponseUpdate(ChatRole.Assistant, answer) { MessageId = "second" };
+        await Task.CompletedTask;
+    }
+}

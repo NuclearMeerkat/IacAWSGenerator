@@ -58,4 +58,24 @@ public sealed class FormatRetryTests
         Assert.Contains(BadReply, result.FailureMessage, StringComparison.Ordinal);
         Assert.Contains("I checked the configuration and it is valid.", result.FailureMessage, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// With tools a response holds every round trip. A developer that wrote its files JSON beside a
+    /// tool call and again as its answer used to be read as two objects back to back, and rejected.
+    /// </summary>
+    [Fact]
+    public async Task Developer_FilesJsonInTwoRoundTrips_ReadsTheFinalAnswer()
+    {
+        const string early = """{"files":[{"path":"main.tf","content":"draft\n"}]}""";
+        const string final = """{"files":[{"path":"main.tf","content":"final\n"}]}""";
+        var client = new RoundTripChatClient(early, final);
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        var result = await developer.RunAsync(new AgentContext(Prompt, true), CancellationToken.None);
+
+        Assert.False(result.Failed, result.FailureMessage);
+        Assert.Equal("final\n", Assert.Single(result.Files!).Content);
+        Assert.Equal(1, client.Calls);
+    }
 }
