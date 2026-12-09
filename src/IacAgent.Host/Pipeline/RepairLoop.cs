@@ -215,7 +215,19 @@ internal sealed class RepairLoop(
             result.Issues.Count,
             result.Issues.Count(issue => issue.IsBlocking),
             index < state.GateDurations.Count ? state.GateDurations[index] : 0)).ToList();
-        recorder.RecordIteration(new IterationRecord(state.Repairs + 1, gates, tokens, tools?.Calls, tools?.ElapsedMs ?? 0));
+        var failure = state.IterationResults
+            .Where(result => result.GateName == KnownGates.Developer)
+            .SelectMany(result => result.Issues)
+            .Select(issue => issue.Message)
+            .FirstOrDefault();
+        recorder.RecordIteration(new IterationRecord(
+            state.Repairs + 1,
+            gates,
+            tokens,
+            tools?.Calls,
+            tools?.ElapsedMs ?? 0,
+            tools?.Log.ToList(),
+            failure));
     }
 
     /// <summary>

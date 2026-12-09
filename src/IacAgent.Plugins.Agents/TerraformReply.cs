@@ -115,7 +115,26 @@ internal static class TerraformReply
             return new AgentResult(assumptions, Files: files, Tokens: tokens);
         }
 
-        return new AgentResult([], Tokens: tokens, Failed: true, FailureMessage: "The developer did not return a files JSON object.");
+        var failure = $"The developer did not return a files JSON object. Its reply began: {Excerpt(text)} After the format retry it began: {Excerpt(repaired)}";
+        return new AgentResult([], Tokens: tokens, Failed: true, FailureMessage: failure);
+    }
+
+    /// <summary>How much of a reply is kept when it was not a files JSON object. Enough to tell prose from a truncated object.</summary>
+    private const int ReplyExcerpt = 300;
+
+    /// <summary>
+    /// The start of a reply, on one line. Kept because in the pilot six developer answers had no files
+    /// JSON and nothing recorded what they were instead.
+    /// </summary>
+    private static string Excerpt(string text)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (line.Length == 0)
+        {
+            return "(empty)";
+        }
+
+        return "\"" + (line.Length <= ReplyExcerpt ? line : line[..ReplyExcerpt] + "…") + "\"";
     }
 
     private static bool TryRead(string text, out IReadOnlyList<GeneratedFile> files, out IReadOnlyList<string> assumptions)

@@ -143,6 +143,30 @@ public sealed class AgentToolboxTests : IDisposable
         Assert.Equal(0, validate.Runs);
     }
 
+    /// <summary>The log says what was passed and what came back, and never copies the draft itself.</summary>
+    [Fact]
+    public async Task Log_RecordsEachCallWithFileNamesAndTheAnswer()
+    {
+        var checkov = new RecordingGate(KnownGates.Checkov, 20)
+        {
+            Issues = [new GateIssue("main.tf", 4, "CKV_AWS_24", "error", "SSH is open to the world")],
+        };
+        var toolbox = Toolbox(checkov);
+        var draft = new List<GeneratedFile> { new("main.tf", "resource \"aws_security_group\" \"ssh\" {}"), new("handler.py", "pass") };
+
+        await toolbox.CheckAsync(draft, CancellationToken.None);
+        await toolbox.CheckAsync(draft, CancellationToken.None);
+
+        Assert.Equal(2, toolbox.Log.Count);
+        var first = toolbox.Log[0];
+        Assert.Equal(ToolPolicy.Names.Check, first.Tool);
+        Assert.Equal("main.tf (38 chars), handler.py (4 chars)", first.Input);
+        Assert.Contains("SSH is open to the world", first.Answer, StringComparison.Ordinal);
+        Assert.True(first.Ran);
+        Assert.False(toolbox.Log[1].Ran);
+        Assert.DoesNotContain("aws_security_group", first.Input, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Create_NoFilesBeforeTheRun_DoesNotOfferReadProjectFile()
     {

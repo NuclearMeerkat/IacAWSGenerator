@@ -42,4 +42,20 @@ public sealed class FormatRetryTests
         Assert.Contains(Prompt, client.Users[1], StringComparison.Ordinal);
         Assert.DoesNotContain(BadReply, client.Users[1], StringComparison.Ordinal);
     }
+
+    /// <summary>In the pilot six developer answers had no files JSON and nothing recorded what they were instead.</summary>
+    [Fact]
+    public async Task Developer_NoFilesJsonAfterRetry_FailureQuotesTheStartOfBothReplies()
+    {
+        var client = new ScriptedChatClient(BadReply, "I checked the configuration and it is valid.");
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        var result = await developer.RunAsync(new AgentContext(Prompt, true), CancellationToken.None);
+
+        Assert.True(result.Failed);
+        Assert.Contains("did not return a files JSON object", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains(BadReply, result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("I checked the configuration and it is valid.", result.FailureMessage, StringComparison.Ordinal);
+    }
 }

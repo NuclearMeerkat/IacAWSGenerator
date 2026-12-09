@@ -89,8 +89,24 @@ public sealed class RunRecorder : IRunRecorder
             CostUsd = record.Tokens.CostUsd,
             ToolCalls = record.ToolCalls is null or { Count: 0 } ? null : record.ToolCalls,
             ToolMs = record.ToolMs,
+            ToolLog = ToolLog(record.ToolLog),
+            DeveloperFailure = record.DeveloperFailure is null ? null : _redactor.Redact(record.DeveloperFailure),
         });
         _costUsd = SumCost(_costUsd, record.Tokens.CostUsd);
+    }
+
+    /// <summary>Redacted, because an answer can quote a file and a file can hold a secret.</summary>
+    private List<RunToolCallDocument>? ToolLog(IReadOnlyList<ToolCallRecord>? calls)
+    {
+        return calls is null or { Count: 0 }
+            ? null
+            : calls.Select(call => new RunToolCallDocument
+            {
+                Tool = call.Tool,
+                Input = _redactor.Redact(call.Input),
+                Answer = _redactor.Redact(call.Answer),
+                Ran = call.Ran,
+            }).ToList();
     }
 
     /// <summary>Adds tokens from a call that happened after the iteration was recorded.</summary>
@@ -126,6 +142,8 @@ public sealed class RunRecorder : IRunRecorder
             CostUsd = SumCost(last.CostUsd, tokens.CostUsd),
             ToolCalls = last.ToolCalls,
             ToolMs = last.ToolMs,
+            ToolLog = last.ToolLog,
+            DeveloperFailure = last.DeveloperFailure,
         };
     }
 

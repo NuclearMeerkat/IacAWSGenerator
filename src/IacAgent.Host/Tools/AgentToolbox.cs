@@ -25,6 +25,7 @@ internal sealed class AgentToolbox : IAgentTools
     private readonly ExistingConfiguration _existing;
     private readonly ToolPolicy _policy;
     private readonly ToolLedger _ledger;
+    private readonly List<ToolCallRecord> _log = [];
 
     /// <summary>Creates a toolbox bound to one workspace.</summary>
     public AgentToolbox(
@@ -56,6 +57,9 @@ internal sealed class AgentToolbox : IAgentTools
     public long ElapsedMs => _ledger.ElapsedMs;
 
     /// <inheritdoc />
+    public IReadOnlyList<ToolCallRecord> Log => _log;
+
+    /// <inheritdoc />
     public IReadOnlyList<string> Available => _policy.Limits.Select(limit => limit.Tool).ToList();
 
     /// <inheritdoc />
@@ -65,22 +69,21 @@ internal sealed class AgentToolbox : IAgentTools
     public Task<ToolResult> CheckAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        return _ledger.RunAsync(
+        return LoggedAsync(
             ToolPolicy.Names.Check,
-            DraftKey(draft),
-            token => _check.RunAsync(draft, token),
-            cancellationToken);
+            DraftSummary(draft),
+            _ledger.RunAsync(ToolPolicy.Names.Check, DraftKey(draft), token => _check.RunAsync(draft, token), cancellationToken));
     }
 
     /// <inheritdoc />
     public Task<ToolResult> ResourceSchemaAsync(string resourceType, string? attribute, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(resourceType);
-        return _ledger.RunAsync(
+        var question = (resourceType + " " + attribute).Trim();
+        return LoggedAsync(
             ToolPolicy.Names.ResourceSchema,
-            resourceType + " " + attribute,
-            token => SchemaAnswerAsync(resourceType, attribute, token),
-            cancellationToken);
+            question,
+            _ledger.RunAsync(ToolPolicy.Names.ResourceSchema, question, token => SchemaAnswerAsync(resourceType, attribute, token), cancellationToken));
     }
 
     /// <summary>
@@ -105,11 +108,10 @@ internal sealed class AgentToolbox : IAgentTools
     public Task<ToolResult> ReadProjectFileAsync(string relativePath, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
-        return _ledger.RunAsync(
+        return LoggedAsync(
             ToolPolicy.Names.ReadProjectFile,
             relativePath,
-            _ => Task.FromResult(ReadExisting(relativePath)),
-            cancellationToken);
+            _ledger.RunAsync(ToolPolicy.Names.ReadProjectFile, relativePath, _ => Task.FromResult(ReadExisting(relativePath)), cancellationToken));
     }
 
     /// <summary>
@@ -134,6 +136,25 @@ internal sealed class AgentToolbox : IAgentTools
         {
             return $"That file could not be read: {exception.Message}";
         }
+    }
+
+    /// <summary>The longest part of an answer kept in the log: enough for the first few issues.</summary>
+    private const int AnswerExcerpt = 600;
+
+    private async Task<ToolResult> LoggedAsync(string tool, string input, Task<ToolResult> call)
+    {
+        var result = await call.ConfigureAwait(false);
+        var answer = result.Text.Length <= AnswerExcerpt ? result.Text : result.Text[..AnswerExcerpt] + "…";
+        _log.Add(new ToolCallRecord(tool, input, answer, result.Ran));
+        return result;
+    }
+
+    /// <summary>File names and sizes, never content: the log says what was passed, the draft itself is in the reply.</summary>
+    private static string DraftSummary(IReadOnlyList<GeneratedFile> draft)
+    {
+        return draft.Count == 0
+            ? "(no files)"
+            : string.Join(", ", draft.Select(file => $"{file.RelativePath} ({file.Content.Length} chars)"));
     }
 
     /// <summary>

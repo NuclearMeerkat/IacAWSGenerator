@@ -53,6 +53,25 @@ internal sealed class RunIterationDocument
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long ToolMs { get; init; }
+
+    /// <summary>Each tool call in order. Absent when tools were off or none was called.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RunToolCallDocument>? ToolLog { get; init; }
+
+    /// <summary>Why the developer's answer could not be used, with the start of its reply. Absent when it could.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeveloperFailure { get; init; }
+}
+
+internal sealed class RunToolCallDocument
+{
+    public required string Tool { get; init; }
+
+    public required string Input { get; init; }
+
+    public required string Answer { get; init; }
+
+    public bool Ran { get; init; }
 }
 
 internal sealed class RunModelsDocument

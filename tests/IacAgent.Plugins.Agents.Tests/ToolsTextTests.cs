@@ -147,6 +147,8 @@ public sealed class ToolsTextTests
 
         public long ElapsedMs => 0;
 
+        public IReadOnlyList<ToolCallRecord> Log { get; } = [];
+
         public IReadOnlyList<string> Available => policy.Limits.Select(limit => limit.Tool).ToList();
 
         public ToolPolicy Policy => policy;

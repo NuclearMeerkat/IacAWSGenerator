@@ -36,6 +36,9 @@ public interface IAgentTools
     /// <summary>Gets the total wall-clock milliseconds spent in tools this iteration.</summary>
     long ElapsedMs { get; }
 
+    /// <summary>Gets every call made this iteration, in order, with what was passed and answered.</summary>
+    IReadOnlyList<ToolCallRecord> Log { get; }
+
     /// <summary>Gets the names of the tools this agent may call.</summary>
     IReadOnlyList<string> Available { get; }
 
