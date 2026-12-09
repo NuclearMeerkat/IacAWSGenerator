@@ -1,4 +1,4 @@
-# run.json
+﻿# run.json
 
 Every `iacagent generate` run writes `run.json` in the output directory, including failed runs.
 
@@ -42,10 +42,11 @@ Every `iacagent generate` run writes `run.json` in the output directory, includi
 | toolVersion | The CLI informational version, including the git commit when the SDK supplies it. |
 | tools | Terraform and Checkov versions read once per run. Empty when the tool is missing. |
 | tokens | Sum of iteration tokens. `decodeMs` is the time from the first reasoning or content chunk of each model call to the end of that stream, summed. The wait before the first chunk is not included. |
-| iterations | One entry per agent-and-gate pass. `issueCount` is every finding. `blockingCount` is the findings that can fail the gate. `blockingIssues` and `advisoryIssues` are the totals for that pass. |
+| iterations | One entry per agent-and-gate pass. `issueCount` is every finding. `blockingCount` is the findings that can fail the gate. `blockingIssues` and `advisoryIssues` are the totals for that pass. `toolCalls` records how many times each checker the agent could run actually ran, and is absent when tools were off, so a model that ignored every tool it was offered is distinguishable from a run that was offered none. `toolMs` is the wall-clock time those calls took, omitted when zero. |
 | files | Relative paths written by this run. The next run into the same output directory deletes only these paths. |
 | resources | Top-level `resource` and `module` blocks in the final `.tf` files. Commented-out blocks, `data` blocks, and text inside strings or heredocs are not counted. A `/*` inside a quoted string, including an ARN glob, is not a comment. A `module` block counts as the type `module`. |
 | assumptions | Notes collected from agents. |
+| existing | What the directory already held before the run, and what was left to its owner: `files`, `resources`, `named`, and `notOurs`, the blocking findings that were reported rather than repaired because they are in files this run did not write. Absent for a run that started from an empty directory. |
 | outcome | `Succeeded`, `GateFailed`, `BudgetExceeded`, `NeedsHuman`, `ConfigError`, `Error`, or `Cancelled`. `BudgetExceeded` means the Infracost estimate is above `--budget`. A token limit stops as `GateFailed` unless every remaining issue is that budget rule. `Error` and `Cancelled` are written when the run throws or the caller cancels, and the exception still propagates. The readable explanation of a gate stop is in `escalation.md`. |
 | costUsd | USD for the run. A provider `cost` count wins when the chat client supplies one. Otherwise each call is priced from the `pricing` table in `iacagent.json` for that model id. Omitted when the provider sends no cost and the model has no price. |
 | error | First line of the exception message when the outcome is `Error` or `Cancelled`. Omitted otherwise. Secrets are redacted. |

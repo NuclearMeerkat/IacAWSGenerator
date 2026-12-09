@@ -61,6 +61,8 @@ internal sealed record Combination(
         int resources,
         int blocking,
         int advisory,
+        string firstBlocking,
+        string peakBlocking,
         string intentMet,
         string missingGroups,
         string sFunc,
@@ -97,6 +99,8 @@ internal sealed record Combination(
             resources.ToString(CultureInfo.InvariantCulture),
             blocking.ToString(CultureInfo.InvariantCulture),
             advisory.ToString(CultureInfo.InvariantCulture),
+            firstBlocking,
+            peakBlocking,
             intentMet,
             missingGroups,
             sFunc,
@@ -116,7 +120,7 @@ internal sealed record Combination(
 
     public IReadOnlyList<string> ErrorRow(string message)
     {
-        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, string.Empty, error: message);
+        return Row("Error", 0, 0, 0, string.Empty, 0, 0, 0, 0, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, "0", "0", string.Empty, string.Empty, string.Empty, string.Empty, error: message);
     }
 
     /// <summary>
@@ -194,6 +198,8 @@ internal static class BenchmarkRow
             document.Resources.Count,
             last?.BlockingIssues ?? 0,
             last?.AdvisoryIssues ?? 0,
+            Number(RepairChurn.FirstBlocking(document.Iterations)),
+            Number(RepairChurn.PeakBlocking(document.Iterations)),
             intentMet,
             missingGroups,
             FunctionalScore.Format(sFunc),
@@ -208,6 +214,11 @@ internal static class BenchmarkRow
             scores.Checkov,
             scores.Trivy,
                 document.Error ?? string.Empty);
+    }
+
+    private static string Number(int? value)
+    {
+        return value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     private static (string Met, string Missing) IntentColumns(IReadOnlyList<IntentCheck>? expect, IntentSource source)

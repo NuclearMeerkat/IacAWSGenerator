@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 namespace IacAgent.Host.Benchmark;
@@ -10,7 +10,8 @@ internal static class BenchmarkCsv
         var builder = new StringBuilder();
         builder.AppendLine(
             "prompt,task,profile,strongModel,cheapModel,temperature,security,maxRetries,repeat,outcome,iterations," +
-            "inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues,intentMet,missingGroups," +
+            "inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues," +
+            "firstBlocking,peakBlocking,intentMet,missingGroups," +
             "sFunc,sArch,sTrivy," +
             "ckvCritical,ckvHigh,ckvMedium,ckvLow,trivyCritical,trivyHigh,trivyMedium,trivyLow," +
             "tGenMs,tCliMs,monthlyFixedUsd,sPerf,sQuality,e,error");
