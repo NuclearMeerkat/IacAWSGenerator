@@ -42,13 +42,13 @@ internal sealed class RepairLoop(
             if (next == NextStep.Succeed)
             {
                 recorder.Include(await RunReviewerAsync(profile, request, outputDirectory, requirements, state, assumptions, cancellationToken).ConfigureAwait(false));
-                return new RepairResult(RunOutcome.Succeeded, state.Files);
+                return new RepairResult(RunOutcome.Succeeded, state.Files, state.SetAside.Count);
             }
 
             if (next == NextStep.Stop)
             {
                 var outcome = await StopAsync(outputDirectory, state, cancellationToken).ConfigureAwait(false);
-                return new RepairResult(outcome, state.Files);
+                return new RepairResult(outcome, state.Files, state.SetAside.Count);
             }
 
             state = state with { PreviousSignature = IssueSignature.Create(state.LastResults), Repairs = state.Repairs + 1 };
@@ -312,7 +312,10 @@ internal sealed class RepairLoop(
         bool FailedWithoutFiles,
         string? FailureMessage);
 
-    internal sealed record RepairResult(RunOutcome Outcome, IReadOnlyList<GeneratedFile> Files);
+    /// <summary>
+    /// How the loop ended, and how many findings were left to the directory's owner.
+    /// </summary>
+    internal sealed record RepairResult(RunOutcome Outcome, IReadOnlyList<GeneratedFile> Files, int NotOurs = 0);
 
     private enum NextStep
     {

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 using IacAgent.Core;
 using IacAgent.Host;
@@ -59,7 +59,7 @@ internal static class RepairLoopFixture
 
         var services = new ServiceCollection().BuildServiceProvider();
         var catalog = new ProfileCatalog([new ScriptedProfile(agents, profileRepairs, maxTokens)]);
-        return new PipelineRunner(catalog, gates, services, NullLogger<PipelineRunner>.Instance, router ?? new IdleRouter(), rules ?? [], new QuietProcessRunner());
+        return new PipelineRunner(catalog, gates, services, NullLogger<PipelineRunner>.Instance, router ?? new IdleRouter(), rules ?? [], new QuietProcessRunner(), new TestInteraction());
     }
 
     internal static GenerateRequest Request(string directory, string profile = "scripted", int? maxRepairs = 3, int? maxTokens = null)

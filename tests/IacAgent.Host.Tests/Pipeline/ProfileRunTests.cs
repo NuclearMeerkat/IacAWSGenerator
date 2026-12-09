@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using IacAgent.Cli;
@@ -69,7 +69,8 @@ public sealed class ProfileRunTests
                 NullLogger<PipelineRunner>.Instance,
                 new FixedRouter(new ScriptedChatClient()),
                 [],
-                new QuietProcessRunner());
+                new QuietProcessRunner(),
+                new TestInteraction());
 
             var result = await runner.RunAsync(Request(directory, "human"), CancellationToken.None);
 

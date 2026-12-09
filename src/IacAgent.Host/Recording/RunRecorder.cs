@@ -35,6 +35,7 @@ public sealed class RunRecorder : IRunRecorder
     private string _terraform = string.Empty;
     private string _checkov = string.Empty;
     private string? _error;
+    private RunExistingDocument? _existing;
 
     /// <summary>Starts timing a run.</summary>
     public RunRecorder(GenerateRequest request, IEnumerable<IRedactionRule> rules, string strongModel, string cheapModel, string security)
@@ -137,6 +138,27 @@ public sealed class RunRecorder : IRunRecorder
         _resources = resources;
     }
 
+    /// <summary>
+    /// Records what the directory already held and how many findings were left to its owner.
+    /// </summary>
+    /// <remarks>
+    /// Without this a brownfield run reports "Gates passed" while blocking findings remain in files
+    /// it was right not to touch, and a reader takes that to mean the whole project is clean.
+    /// </remarks>
+    public void SetExisting(ExistingConfiguration existing, int notOurs)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        _existing = existing.IsEmpty
+            ? null
+            : new RunExistingDocument
+            {
+                Files = existing.Files.Count,
+                Resources = existing.Resources.Count,
+                Named = existing.Named.Count,
+                NotOurs = notOurs,
+            };
+    }
+
     /// <summary>Records terraform and checkov versions for this run.</summary>
     public void SetTools(string terraform, string checkov)
     {
@@ -190,6 +212,7 @@ public sealed class RunRecorder : IRunRecorder
             },
             Iterations = _iterations,
             Files = _files,
+            Existing = _existing,
             Resources = new RunResourcesDocument
             {
                 Count = _resources.Count,

@@ -1,4 +1,4 @@
-using IacAgent.Cli;
+﻿using IacAgent.Cli;
 using IacAgent.Core;
 using IacAgent.Host;
 using IacAgent.Host.Benchmark;
@@ -737,7 +737,8 @@ public sealed class BenchmarkCommandTests
             NullLogger<PipelineRunner>.Instance,
             new IdleRouter(),
             [],
-            new QuietProcessRunner());
+            new QuietProcessRunner(),
+            new Pipeline.TestInteraction());
     }
 
     private static string[] ReadCsv(string root)

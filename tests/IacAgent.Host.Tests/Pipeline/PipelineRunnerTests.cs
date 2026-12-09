@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 using IacAgent.Cli;
 using IacAgent.Core;
@@ -59,6 +59,109 @@ public sealed class PipelineRunnerTests
 
             var log = await File.ReadAllTextAsync(Path.Combine(directory, ".iacagent", "context", "decisions.md"));
             Assert.Contains("- region stays at the account default", log, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A run that finds somebody else's Terraform says so and asks. The consent is informational —
+    /// the ownership rules are what actually protect the files — so it is a yes-default question and
+    /// not a gate.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_ExistingTerraform_AsksBeforeAddingToIt()
+    {
+        await InDirectory(async directory =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "vpc.tf"), """resource "aws_vpc" "main" {}""");
+            var interaction = new TestInteraction("y");
+            var runner = CreateRunner(new MainFileAgent(), interaction: interaction);
+
+            var result = await runner.RunAsync(Request(directory, null) with { AutoApprove = false }, CancellationToken.None);
+
+            var asked = Assert.Single(interaction.Questions);
+            Assert.Contains("already holds", asked, StringComparison.Ordinal);
+            Assert.Contains("named none of them", asked, StringComparison.Ordinal);
+            Assert.Equal(RunOutcome.Succeeded, result.Outcome);
+        });
+    }
+
+    [Fact]
+    public async Task RunAsync_UserDeclines_ChangesNothing()
+    {
+        await InDirectory(async directory =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "vpc.tf"), """resource "aws_vpc" "main" {}""");
+            var runner = CreateRunner(new MainFileAgent(), interaction: new TestInteraction("n"));
+
+            var result = await runner.RunAsync(Request(directory, null) with { AutoApprove = false }, CancellationToken.None);
+
+            Assert.Equal(RunOutcome.Cancelled, result.Outcome);
+            Assert.False(File.Exists(Path.Combine(directory, "main.tf")));
+            Assert.Equal("""resource "aws_vpc" "main" {}""", await File.ReadAllTextAsync(Path.Combine(directory, "vpc.tf")));
+        });
+    }
+
+    [Fact]
+    public async Task RunAsync_AutoApprove_DoesNotAsk()
+    {
+        await InDirectory(async directory =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "vpc.tf"), """resource "aws_vpc" "main" {}""");
+            var interaction = new TestInteraction();
+            var runner = CreateRunner(new MainFileAgent(), interaction: interaction);
+
+            await runner.RunAsync(Request(directory, null), CancellationToken.None);
+
+            Assert.Empty(interaction.Questions);
+        });
+    }
+
+    /// <summary>
+    /// A brownfield run can pass while findings remain in files it was right not to touch, so the
+    /// record has to carry the difference or a reader takes "Succeeded" for "the project is clean".
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_ExistingTerraform_IsRecordedInRunJson()
+    {
+        await InDirectory(async directory =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "vpc.tf"), """resource "aws_vpc" "main" {}""");
+            var runner = CreateRunner(new MainFileAgent());
+
+            await runner.RunAsync(Request(directory, null), CancellationToken.None);
+
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "run.json")));
+            var existing = json.RootElement.GetProperty("existing");
+            Assert.Equal(1, existing.GetProperty("files").GetInt32());
+            Assert.Equal(1, existing.GetProperty("resources").GetInt32());
+            Assert.Equal(0, existing.GetProperty("named").GetInt32());
+        });
+    }
+
+    [Fact]
+    public async Task RunAsync_EmptyDirectory_RecordsNoExistingSection()
+    {
+        await InDirectory(async directory =>
+        {
+            var runner = CreateRunner(new MainFileAgent());
+
+            await runner.RunAsync(Request(directory, null), CancellationToken.None);
+
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "run.json")));
+            Assert.False(json.RootElement.TryGetProperty("existing", out _));
+        });
+    }
+
+    private static async Task InDirectory(Func<string, Task> test)
+    {
+        var directory = Directory.CreateTempSubdirectory("iacagent-").FullName;
+        try
+        {
+            await test(directory);
         }
         finally
         {
@@ -312,7 +415,8 @@ public sealed class PipelineRunnerTests
         IAgent agent,
         IReadOnlyList<IGate>? gates = null,
         IEnumerable<IRedactionRule>? rules = null,
-        IProcessRunner? processes = null)
+        IProcessRunner? processes = null,
+        IUserInteraction? interaction = null)
     {
         var services = new ServiceCollection().BuildServiceProvider();
         var catalog = new ProfileCatalog([new FakeProfile("trio", agent)]);
@@ -323,7 +427,8 @@ public sealed class PipelineRunnerTests
             NullLogger<PipelineRunner>.Instance,
             new IdleRouter(),
             rules ?? [],
-            processes ?? new QuietProcessRunner());
+            processes ?? new QuietProcessRunner(),
+            interaction ?? new TestInteraction());
     }
 
     private static GenerateRequest Request(string directory, string? endpoint)

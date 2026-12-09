@@ -65,6 +65,26 @@ internal sealed class RunResourcesDocument
     public required IReadOnlyDictionary<string, int> Types { get; init; }
 }
 
+/// <summary>
+/// What the run found that was already in the directory, and what it deliberately left alone.
+/// </summary>
+/// <remarks>
+/// Recorded because a brownfield run can pass the gates while blocking findings remain in files it
+/// did not write. That is the correct outcome — the run is accountable for what it wrote — but
+/// "Gates passed" would otherwise read as "the project is clean" when only the new part is.
+/// </remarks>
+internal sealed class RunExistingDocument
+{
+    public int Files { get; init; }
+
+    public int Resources { get; init; }
+
+    public int Named { get; init; }
+
+    /// <summary>Blocking findings reclassified as advisory because they are not this run's to fix.</summary>
+    public int NotOurs { get; init; }
+}
+
 internal sealed class RunDocument
 {
     public int SchemaVersion { get; init; }
@@ -101,6 +121,10 @@ internal sealed class RunDocument
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? CostUsd { get; init; }
+
+    /// <summary>Absent on a run that started from an empty directory.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RunExistingDocument? Existing { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Error { get; init; }

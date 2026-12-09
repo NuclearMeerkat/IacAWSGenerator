@@ -1,9 +1,11 @@
+using IacAgent.Core;
 using IacAgent.Host.Doctor;
 using IacAgent.Host.Pipeline;
 using IacAgent.Host.Review;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IacAgent.Host;
 
@@ -20,6 +22,21 @@ public static class HostServiceCollectionExtensions
         services.AddSingleton<PipelineRunner>();
         services.AddSingleton<Doctor.Doctor>();
         services.AddSingleton<PlanReviewer>();
+
+        // A host with no front end has nobody to ask, which is a real state rather than a missing
+        // dependency: the ownership rules hold either way, and a run from a script must still work.
+        // A front end that can prompt registers its own and wins.
+        services.TryAddSingleton<IUserInteraction, SilentInteraction>();
         return services;
+    }
+}
+
+/// <summary>Answers nothing, because there is nobody there. Null means "could not ask".</summary>
+internal sealed class SilentInteraction : IUserInteraction
+{
+    /// <inheritdoc />
+    public Task<string?> AskAsync(string question, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<string?>(null);
     }
 }
