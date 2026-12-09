@@ -101,12 +101,8 @@ public sealed class AnalyseCommand(
         }
 
         var advisory = results.SelectMany(result => result.Issues).ToList();
-        var context = new AgentContext(
-            string.IsNullOrWhiteSpace(question) ? DefaultQuestion : question,
-            AutoApprove: true,
-            RequirementsJson: Inventory(project),
-            GateResults: results,
-            Advisory: advisory);
+        var inventory = Inventory(project);
+        var asked = string.IsNullOrWhiteSpace(question) ? DefaultQuestion : question;
 
         var notes = new List<AnalyseNote>();
         var tokens = new TokenCount(0, 0);
@@ -114,6 +110,13 @@ public sealed class AnalyseCommand(
         foreach (var agent in profile.Agents)
         {
             logger.LogInformation("Running agent {Agent}.", agent.Name);
+            var context = new AgentContext(
+                asked,
+                AutoApprove: true,
+                RequirementsJson: inventory,
+                GateResults: results,
+                Brief: Brief(agent.Name),
+                Advisory: advisory);
             try
             {
                 var result = await agent.RunAsync(context, cancellationToken).ConfigureAwait(false);
@@ -138,6 +141,35 @@ public sealed class AnalyseCommand(
 
     private const string DefaultQuestion =
         "Describe this AWS infrastructure: what it is for, what stands out as a risk, and what it costs to run.";
+
+    /// <summary>
+    /// What this particular agent is being asked, as distinct from what the user asked.
+    /// </summary>
+    /// <remarks>
+    /// Without this the three advisors all answered the same broad question and produced near
+    /// duplicates — observed on a real run, where the architect volunteered per-GB S3 prices and the
+    /// FinOps agent volunteered missing dead-letter queues. Their own prompts are written for
+    /// generation, where the pipeline position implies the job; in analysis nothing implies it, so it
+    /// has to be said. Three answers to three questions are worth reading; three answers to one are
+    /// worth a third of the tokens they cost.
+    /// </remarks>
+    private static string Brief(string agent)
+    {
+        return agent switch
+        {
+            "architect" =>
+                "Answer only about shape. What is this infrastructure for, how do the pieces fit together, and what is "
+                + "structurally missing or in the wrong place? Say nothing about price and nothing about individual findings.",
+            "finops-explainer" =>
+                "Answer only about money. Which of these resources are charged for, which are free until used, and what "
+                + "would move the bill most? Name the resources. Say nothing about security.",
+            "security-reviewer" =>
+                "Answer only about the findings you were given. Which of them matter here and which do not, and why? "
+                + "Prefer an attribute fix over a new resource, and say plainly when a finding does not apply to this design. "
+                + "Start with the findings. Do not describe what the infrastructure is; another agent has already done that.",
+            _ => string.Empty,
+        };
+    }
 
     /// <summary>The configuration as the agents see it. The same shape the orchestrator produces.</summary>
     private static string Inventory(TerraformProject project)
