@@ -2,6 +2,7 @@
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Recording;
 using IacAgent.Host.Redaction;
+using IacAgent.Host.Terraform;
 using IacAgent.Host.Tools;
 
 using Microsoft.Extensions.Logging;
@@ -175,7 +176,10 @@ internal sealed class RepairLoop(
         var measured = await new GateRunner(gates, logger).RunAsync(new Artifact(outputDirectory, writable), cancellationToken).ConfigureAwait(false);
         var files = WorkspaceFiles.Read(outputDirectory, writable);
         var scoped = OwnershipGuard.Rescope(measured.Select(pass => pass.Result).ToList(), existing);
-        var results = OwnershipGuard.WithOwnershipFailures(scoped.Results, existing, outputDirectory, refused);
+
+        // After the gates, because a plan needs the providers that validate's init downloads.
+        var plan = await PlanCheck.RunAsync(processRunner, outputDirectory, cancellationToken).ConfigureAwait(false);
+        var results = OwnershipGuard.WithOwnershipFailures(scoped.Results, existing, outputDirectory, refused, plan);
         if (scoped.SetAside.Count > 0)
         {
             logger.LogInformation(

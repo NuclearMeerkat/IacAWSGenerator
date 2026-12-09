@@ -52,6 +52,11 @@ internal static class ExistingSnapshot
             .ToList();
         var snapshot = new ExistingConfiguration(theirs, addresses, named);
         WorkspaceFiles.Seed(workspace, outputDirectory, theirs);
+
+        // State comes too, read-only. It is the stronger half of destroy detection: the snapshot says
+        // what was declared, state says what exists. It is never written back -- a run publishes only
+        // the paths it recorded, and the writer skips .tfstate outright.
+        WorkspaceFiles.Seed(workspace, outputDirectory, ["terraform.tfstate"]);
         return snapshot;
     }
 

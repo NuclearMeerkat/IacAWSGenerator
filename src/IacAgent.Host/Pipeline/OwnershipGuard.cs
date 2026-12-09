@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 using IacAgent.Host.Terraform;
 
 namespace IacAgent.Host.Pipeline;
@@ -98,23 +98,38 @@ internal static class OwnershipGuard
         return (allowed, refused);
     }
 
-    /// <summary>Pre-existing addresses that are no longer declared anywhere in the workspace.</summary>
+    /// <summary>
+    /// Addresses that existed before and are no longer declared anywhere in the workspace.
+    /// </summary>
     /// <remarks>
+    /// <para>
     /// Checked after every write rather than trusted to a prompt rule. An address that existed and
     /// now does not is a destroy, and decision 6 says that never happens without being asked.
+    /// </para>
+    /// <para>
+    /// Local state is consulted as well as the snapshot, and it is the stronger of the two: the
+    /// snapshot says what the configuration declared, while state says what actually exists. A
+    /// resource somebody applied and later deleted from their <c>.tf</c> files is in state and not in
+    /// the snapshot, and dropping it is still a destroy. Remote state is unreachable from here, so
+    /// this is the best available answer rather than a complete one.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<string> Removed(string workspace, ExistingConfiguration existing)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(existing);
-        if (existing.Resources.Count == 0)
+        var existed = existing.Resources
+            .Concat(StateInventory.Read(workspace))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (existed.Count == 0)
         {
             return [];
         }
 
         var declared = ConfigurationReader.Read(workspace)?.Addresses ?? [];
         var present = declared.ToHashSet(StringComparer.Ordinal);
-        return existing.Resources.Where(address => !present.Contains(address)).ToList();
+        return existed.Where(address => !present.Contains(address)).ToList();
     }
 
     /// <summary>
@@ -125,21 +140,27 @@ internal static class OwnershipGuard
         IReadOnlyList<GateResult> results,
         ExistingConfiguration existing,
         string workspace,
-        IReadOnlyList<string> refused)
+        IReadOnlyList<string> refused,
+        PlanOutcome plan)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(existing);
         ArgumentNullException.ThrowIfNull(refused);
-        if (existing.IsEmpty)
+        ArgumentNullException.ThrowIfNull(plan);
+        if (existing.IsEmpty && !plan.Destroys)
         {
             return results;
         }
 
         var added = new List<GateResult>(results);
-        var removal = RemovalIssue(Removed(workspace, existing));
-        if (removal is not null)
+
+        // The plan is the better answer where it could run, because it sees a replacement that a
+        // comparison of declared addresses cannot. The comparison still runs: it needs no provider
+        // and it covers the configurations where a plan is unavailable.
+        var destruction = PlanIssue(plan) ?? RemovalIssue(Removed(workspace, existing));
+        if (destruction is not null)
         {
-            added.Add(removal);
+            added.Add(destruction);
         }
 
         if (refused.Count > 0)
@@ -176,6 +197,43 @@ internal static class OwnershipGuard
             KnownGates.Developer,
             false,
             [new GateIssue(string.Empty, null, "removed-existing-resource", "error", message)]);
+    }
+
+    /// <summary>
+    /// Turns what a plan says into a blocking issue.
+    /// </summary>
+    /// <remarks>
+    /// A <c>delete</c> or <c>replace</c> in a plan concerns something that is in state, which is to
+    /// say something that was really applied. Naming a resource authorises changing it, never
+    /// destroying it, so this blocks regardless: the developer is told to find a change that keeps
+    /// the resource, and a person decides if there is not one.
+    /// </remarks>
+    public static GateResult? PlanIssue(PlanOutcome plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (!plan.Destroys)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        if (plan.Destroyed.Count > 0)
+        {
+            parts.Add($"destroy {string.Join(", ", plan.Destroyed)}");
+        }
+
+        if (plan.Replaced.Count > 0)
+        {
+            parts.Add($"replace {string.Join(", ", plan.Replaced)}, which destroys and recreates it");
+        }
+
+        var message =
+            $"Terraform says this configuration would {string.Join(" and ", parts)}. "
+            + "Those resources already exist. Find a change that keeps them as they are.";
+        return new GateResult(
+            KnownGates.Developer,
+            false,
+            [new GateIssue(string.Empty, null, "would-destroy-existing-resource", "error", message)]);
     }
 
     private static bool Owns(ExistingConfiguration existing, string file)
