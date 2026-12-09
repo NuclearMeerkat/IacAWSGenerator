@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Configuration;
+﻿namespace IacAgent.Host.Configuration;
 
 /// <summary>The settings for one invocation after command flags, environment variables, and iacagent.json are combined.</summary>
 public sealed record RunSettings
@@ -51,4 +51,10 @@ public sealed record RunSettings
     /// is said about tools in any prompt.
     /// </summary>
     public bool Tools { get; init; }
+
+    /// <summary>
+    /// Gets whether the checkers run for the record only and the first result is kept. The baseline
+    /// arm of the comparison, and a legitimate way to ask for Terraform you intend to check yourself.
+    /// </summary>
+    public bool Ungated { get; init; }
 }

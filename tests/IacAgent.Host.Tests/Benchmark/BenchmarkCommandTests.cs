@@ -43,10 +43,10 @@ public sealed class BenchmarkCommandTests
             Assert.Equal(2, requests.Count);
             Assert.True(requests.TrueForAll(request => request.AutoApprove));
             Assert.Contains("org-model--org-cheap", requests[0].OutputDirectory, StringComparison.Ordinal);
-            Assert.Equal("hello", Field(lines[1], 0));
-            Assert.Equal("Succeeded", Field(lines[1], 9));
-            Assert.Equal("Succeeded", Field(lines[2], 9));
-            Assert.Equal(string.Empty, Field(lines[1], 7));
+            Assert.Equal("hello", Field(lines, 1, "prompt"));
+            Assert.Equal("Succeeded", Field(lines, 1, "outcome"));
+            Assert.Equal("Succeeded", Field(lines, 2, "outcome"));
+            Assert.Equal(string.Empty, Field(lines, 1, "maxRetries"));
         }
         finally
         {
@@ -95,7 +95,7 @@ public sealed class BenchmarkCommandTests
             var lines = ReadCsv(root);
 
             Assert.Equal(calls + 2, agent.Calls);
-            Assert.Equal("goodbye", Field(lines[1], 0));
+            Assert.Equal("goodbye", Field(lines, 1, "prompt"));
             Assert.DoesNotContain("424242", lines[1], StringComparison.Ordinal);
         }
         finally
@@ -124,7 +124,7 @@ public sealed class BenchmarkCommandTests
                 scanner);
             var lines = ReadCsv(root);
 
-            Assert.Equal("Error", Field(lines[1], 9));
+            Assert.Equal("Error", Field(lines, 1, "outcome"));
             Assert.EndsWith(message, lines[1], StringComparison.Ordinal);
             Assert.Contains(message, File.ReadAllText(Path.Combine(root, "bench.log")), StringComparison.Ordinal);
             Assert.False(Directory.GetFiles(root, "run.json", SearchOption.AllDirectories).Any());
@@ -154,7 +154,7 @@ public sealed class BenchmarkCommandTests
                 CancellationToken.None);
             var lines = ReadCsv(root);
 
-            Assert.Equal("Error", Field(lines[1], 9));
+            Assert.Equal("Error", Field(lines, 1, "outcome"));
             Assert.EndsWith("boom", lines[1], StringComparison.Ordinal);
         }
         finally
@@ -172,8 +172,8 @@ public sealed class BenchmarkCommandTests
             var root = await BenchmarkCommand.RunAsync(Suite, null, null, null, false, "test", (request, _, token) => Pipeline(agent).RunAsync(request, token), CancellationToken.None);
             var lines = ReadCsv(root);
 
-            Assert.Equal("Error", Field(lines[1], 9));
-            Assert.Equal("Succeeded", Field(lines[2], 9));
+            Assert.Equal("Error", Field(lines, 1, "outcome"));
+            Assert.Equal("Succeeded", Field(lines, 2, "outcome"));
         }
         finally
         {
@@ -218,8 +218,8 @@ public sealed class BenchmarkCommandTests
             Assert.Equal([0, 3], requests.Select(request => request.MaxRepairIterations).ToArray());
             Assert.EndsWith(Path.Combine("baseline", "0", "1"), requests[0].OutputDirectory, StringComparison.Ordinal);
             Assert.EndsWith(Path.Combine("baseline", "3", "1"), requests[1].OutputDirectory, StringComparison.Ordinal);
-            Assert.Equal("0", Field(lines[1], 7));
-            Assert.Equal("3", Field(lines[2], 7));
+            Assert.Equal("0", Field(lines, 1, "maxRetries"));
+            Assert.Equal("3", Field(lines, 2, "maxRetries"));
         }
         finally
         {
@@ -268,8 +268,8 @@ public sealed class BenchmarkCommandTests
 
             Assert.Equal(2, calls);
             Assert.Equal(3, lines.Length);
-            Assert.Equal("Cancelled", Field(lines[1], 9));
-            Assert.Equal("Cancelled", Field(lines[2], 9));
+            Assert.Equal("Cancelled", Field(lines, 1, "outcome"));
+            Assert.Equal("Cancelled", Field(lines, 2, "outcome"));
             Assert.Contains(runJson, json => json.Contains("\"outcome\": \"Cancelled\"", StringComparison.Ordinal) && json.Contains("timed out after 0 minutes", StringComparison.Ordinal));
         }
         finally
@@ -746,9 +746,16 @@ public sealed class BenchmarkCommandTests
         return File.ReadAllLines(Path.Combine(root, "results.csv")).Where(line => line.Length > 0).ToArray();
     }
 
-    private static string Field(string line, int index)
+    /// <summary>
+    /// One cell, found by column name rather than position. Adding a column to results.csv used to
+    /// break every assertion to its right, which told us nothing about the column that was added.
+    /// </summary>
+    private static string Field(string[] lines, int row, string column)
     {
-        return line.Split(',')[index];
+        var columns = lines[0].Split(',');
+        var index = Array.IndexOf(columns, column);
+        Assert.True(index >= 0, $"results.csv has no '{column}' column. It has: {lines[0]}");
+        return lines[row].Split(',')[index];
     }
 
     private static void DeleteBench()

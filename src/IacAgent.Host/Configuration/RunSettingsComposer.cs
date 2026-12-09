@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace IacAgent.Host.Configuration;
 
@@ -31,6 +31,7 @@ public static class RunSettingsComposer
             Temperature = FirstText(command.Temperature, environment.Temperature, file.Temperature) ?? "0.2",
             AutoApprove = command.AutoApprove ?? environment.AutoApprove ?? file.AutoApprove ?? false,
             Tools = command.Tools ?? environment.Tools ?? file.Tools ?? false,
+            Ungated = command.Ungated ?? environment.Ungated ?? file.Ungated ?? false,
             Verbose = command.Verbose ?? environment.Verbose ?? file.Verbose ?? false,
             BudgetText = budgetText,
             MonthlyBudgetUsd = budget,

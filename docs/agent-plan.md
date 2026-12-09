@@ -675,6 +675,72 @@ variable rather than three confounded ones.
 
 ---
 
+## 7B. What the suite compares
+
+*Decided 9 December. This replaces the profile comparison as the headline experiment.*
+
+`solo`, `trio` and `full` differ in how many agents they have and in nothing else: all three run
+inside the same gates, the same repair loop, the same ownership rules. So the comparison measured
+agent count while holding constant the thing this project is actually about — how much machinery
+wraps the model. And every number in `results.csv` so far came from a gated run, which means the
+claim "the gates help" has never been measured at all. It is also the first thing a reader will ask
+for.
+
+Four arms, each adding one layer to the one before:
+
+| Arm | Agents | Gates and repair | Tools | What it isolates |
+|---|---|---|---|---|
+| `solo` | 1 | – | – | what a good prompt alone achieves |
+| `trio` | 3 | – | – | what coordination adds with no safety net |
+| `full-notools` | 5 | yes | – | what the gates and the repair loop add |
+| `full` | 5 | yes | yes | what self-checking adds on top |
+
+### Scoring stays identical across arms
+
+Every arm is measured the same way: validate, Checkov, Trivy and Infracost all run, in every arm,
+after the run. The only difference is whether the run **acted** on what they said. This is what
+`analyse` already does — run the checkers for what they report, not for what they decide — so `V`,
+`sArch`, `sTrivy` and `sPerf` stay comparable across the table.
+
+### This does not break R3
+
+R3 says the gates decide. An ungated arm looks like a violation and is not: **no model decides
+acceptance there either.** Nothing does. The gates are not overruled by an agent's judgement; they
+are explicitly not used as an acceptance test, on the operator's instruction, and the run emits
+whatever it produced. That is a different act from letting a model approve its own work, which is the
+thing R3 exists to forbid and which remains forbidden in every arm.
+
+### The baseline has to be strong
+
+A weak prompt in the `solo` arm would rig the result and prove nothing. It gets the best single
+prompt available, which is `Solo.md` unchanged — the security rules, the provider pin, the archive
+rule, all of it. The arm is a fair opponent or it is worthless.
+
+One consequence: the ungated arms get one shot, so `iterations` is always 1 and the repair-churn
+columns are constant. That is the point. It isolates one good prompt from iterating against a
+checker.
+
+### What this is expected to show, written down before it runs
+
+The ungated arms should fail validate often. On 4 December a prompt rule produced invalid HCL in
+every profile and nothing but the gate noticed; an ungated arm would have shipped it. So `V` should
+fall, `sQuality` with it, and the gated arms should win decisively on pass rate. The finding would be
+that the scaffolding is what makes this reliable, rather than the agent count — which is what the
+evidence has suggested all along without ever being measurable.
+
+The uncertain cell is `e`, quality per dollar. The `solo` arm is one model call; `full` with tools
+reached 91,294 input tokens on a two-resource change. If the bare arm's quality is not much worse it
+may win on efficiency, and that would be a real result worth publishing rather than one to explain
+away.
+
+### Naming
+
+The arm labels reuse profile names that currently mean something gated, so `profile`, `ungated` and
+`tools` are separate columns in `results.csv` rather than one derived label. A write-up can name the
+arms; the data should not have to be decoded.
+
+---
+
 ## 8. The usage profile
 
 *Step 7 — not in the spine, but the first thing after it.*

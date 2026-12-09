@@ -34,6 +34,7 @@ internal static class SettingsLoader
             ["verbose"] = Environment.GetEnvironmentVariable("IACAGENT_VERBOSE"),
             ["budget"] = Environment.GetEnvironmentVariable("IACAGENT_BUDGET"),
             ["tools"] = Environment.GetEnvironmentVariable("IACAGENT_TOOLS"),
+            ["ungated"] = Environment.GetEnvironmentVariable("IACAGENT_UNGATED"),
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         return Read(configuration, "environment", errors);
@@ -61,6 +62,7 @@ internal static class SettingsLoader
             AutoApprove = ReadBool(configuration["autoApprove"], source, errors),
             Verbose = ReadBool(configuration["verbose"], source, errors),
             Tools = ReadBool(configuration["tools"], source, errors),
+            Ungated = ReadBool(configuration["ungated"], source, errors),
         };
     }
 

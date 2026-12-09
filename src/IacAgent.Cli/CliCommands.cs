@@ -51,6 +51,7 @@ internal static class CliCommands
             Verbose = ReadBool(parseResult, Find<bool>(command, "--verbose")),
             Budget = ReadString(parseResult, Find<string>(command, "--budget")),
             Tools = ReadBool(parseResult, Find<bool>(command, "--tools")),
+            Ungated = ReadBool(parseResult, Find<bool>(command, "--ungated")),
         };
     }
 
@@ -121,6 +122,7 @@ internal static class CliCommands
         command.Options.Add(new Option<string>("--budget") { Description = "Maximum estimated cost in USD per month." });
         command.Options.Add(new Option<bool>("--auto-approve") { Description = "Skip interactive questions." });
         command.Options.Add(new Option<bool>("--tools") { Description = "Let the agents run the checkers themselves while drafting. The gates still decide." });
+        command.Options.Add(new Option<bool>("--ungated") { Description = "Run the checkers for the record only and keep the first result. Nothing is accepted or rejected." });
         command.Options.Add(new Option<bool>("--verbose") { Description = "Write debug logs." });
         command.SetAction((parseResult, cancellationToken) => generate(parseResult, cancellationToken));
         return command;

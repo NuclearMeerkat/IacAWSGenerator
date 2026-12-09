@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
 namespace IacAgent.Host.Configuration;
 
@@ -29,6 +29,19 @@ public sealed record GenerateRequest(
 {
     /// <summary>Gets the tool budget for this run. Off unless asked for.</summary>
     public ToolPolicy Tools { get; init; } = ToolPolicy.Off;
+
+    /// <summary>
+    /// Gets a value indicating whether the checkers run for the record only, with the first artifact
+    /// accepted whatever they say.
+    /// </summary>
+    /// <remarks>
+    /// The baseline arm of the comparison: one shot, no repair, no acceptance test. It does not
+    /// weaken the rule that the gates decide, because nothing else decides either -- no agent
+    /// approves its own work here, the run simply emits what it produced on the operator's
+    /// instruction. Every checker still runs and is still recorded, so the arm stays scoreable
+    /// against the others.
+    /// </remarks>
+    public bool Ungated { get; init; }
 
     /// <summary>Gets what the directory held before the run.</summary>
     public ExistingConfiguration Existing { get; init; } = ExistingConfiguration.None;

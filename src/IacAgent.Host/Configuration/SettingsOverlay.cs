@@ -1,4 +1,4 @@
-namespace IacAgent.Host.Configuration;
+﻿namespace IacAgent.Host.Configuration;
 
 /// <summary>Values supplied by one configuration layer. Null means the layer did not set the value.</summary>
 public sealed record SettingsOverlay
@@ -41,4 +41,7 @@ public sealed record SettingsOverlay
 
     /// <summary>Gets whether agents may run the checkers themselves while drafting.</summary>
     public bool? Tools { get; init; }
+
+    /// <summary>Gets whether the checkers run for the record only, with the first result kept.</summary>
+    public bool? Ungated { get; init; }
 }

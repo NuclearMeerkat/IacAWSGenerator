@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
 namespace IacAgent.Cli;
 
@@ -29,6 +29,9 @@ public static class ExitCodes
         return outcome switch
         {
             RunOutcome.Succeeded => Success,
+
+            // Nothing failed, because nothing was judged. The gate verdicts are in run.json.
+            RunOutcome.Emitted => Success,
             RunOutcome.GateFailed => GateFailed,
             RunOutcome.BudgetExceeded => BudgetExceeded,
             RunOutcome.NeedsHuman => NeedsHuman,

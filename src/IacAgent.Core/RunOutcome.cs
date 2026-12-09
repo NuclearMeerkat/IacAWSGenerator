@@ -1,9 +1,17 @@
-namespace IacAgent.Core;
+﻿namespace IacAgent.Core;
 
 /// <summary>How a generate run ended.</summary>
 public enum RunOutcome
 {
     Succeeded,
+
+    /// <summary>
+    /// The configuration was produced and no acceptance test was applied, because the run was asked
+    /// not to apply one. Distinct from <see cref="Succeeded"/> on purpose: the checkers still ran and
+    /// are still recorded, and they may well have failed. A run that was never judged must not report
+    /// that it passed.
+    /// </summary>
+    Emitted,
     GateFailed,
     BudgetExceeded,
     NeedsHuman,

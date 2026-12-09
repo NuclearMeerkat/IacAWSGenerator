@@ -1,0 +1,149 @@
+{
+  "name": "upload-inbox-arms",
+  "repeat": 3,
+  "arms": [
+    {
+      "name": "solo",
+      "profile": "solo",
+      "ungated": true
+    },
+    {
+      "name": "trio",
+      "profile": "trio",
+      "ungated": true
+    },
+    {
+      "name": "full-notools",
+      "profile": "full"
+    },
+    {
+      "name": "full",
+      "profile": "full",
+      "tools": true
+    }
+  ],
+  "models": [
+    {
+      "strong": "openai/gpt-4.1-mini",
+      "cheap": "openai/gpt-4.1-mini"
+    }
+  ],
+  "temperatures": [
+    0.2
+  ],
+  "security": [
+    "baseline"
+  ],
+  "runTimeoutMinutes": 15,
+  "tasks": [
+    {
+      "id": "upload-inbox",
+      "prompt": "In eu-west-1, build an upload inbox. A REST API exposes POST /uploads, GET /uploads with page and limit defaulting to 20, and GET /uploads/{id}. POST /uploads accepts a JSON body with fileName and contentType and places the upload on a queue. One Python Lambda serves the API. A second Python Lambda reads that queue and stores the upload in a DynamoDB table. Each stored upload has an id, fileName, contentType, and status. When an upload is stored, also write a JSON manifest into an S3 bucket. Name the table uploads, the queue uploads, and the bucket upload-manifests. Do not add a VPC, a NAT gateway, or a CloudFront distribution.",
+      "budget": 10,
+      "expect": [
+        {
+          "types": [
+            "provider.aws"
+          ],
+          "attr": {
+            "region": "eu-west-1"
+          },
+          "weight": 1
+        },
+        {
+          "types": [
+            "aws_apigatewayv2_api",
+            "aws_api_gateway_rest_api"
+          ],
+          "weight": 2
+        },
+        {
+          "routes": [
+            "POST /uploads",
+            "GET /uploads",
+            "GET /uploads/{id}"
+          ],
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": [
+              "aws_api_gateway_integration",
+              "aws_apigatewayv2_integration"
+            ],
+            "via": [
+              "uri",
+              "integration_uri"
+            ],
+            "to": "aws_lambda_function",
+            "toAttr": {
+              "runtime": "python3.*"
+            }
+          },
+          "weight": 3
+        },
+        {
+          "types": [
+            "aws_sqs_queue"
+          ],
+          "attr": {
+            "name": "uploads"
+          },
+          "weight": 2
+        },
+        {
+          "pointsAt": {
+            "from": "aws_lambda_event_source_mapping",
+            "via": "event_source_arn",
+            "to": "aws_sqs_queue",
+            "toAttr": {
+              "name": "uploads"
+            }
+          },
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": "aws_lambda_event_source_mapping",
+            "via": "function_name",
+            "to": "aws_lambda_function",
+            "toAttr": {
+              "runtime": "python3.*"
+            },
+            "differentFrom": {
+              "from": [
+                "aws_api_gateway_integration",
+                "aws_apigatewayv2_integration"
+              ],
+              "via": [
+                "uri",
+                "integration_uri"
+              ],
+              "to": "aws_lambda_function"
+            }
+          },
+          "weight": 3
+        },
+        {
+          "types": [
+            "aws_dynamodb_table"
+          ],
+          "attr": {
+            "name": "uploads",
+            "hash_key": "id"
+          },
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_s3_bucket"
+          ],
+          "attr": {
+            "bucket": "upload-manifests"
+          },
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

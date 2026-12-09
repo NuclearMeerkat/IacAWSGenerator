@@ -1,4 +1,4 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
 
 using Spectre.Console;
 
@@ -12,6 +12,10 @@ internal static class GenerateConsole
         if (outcome == RunOutcome.Succeeded)
         {
             AnsiConsole.MarkupLine("[green]Gates passed.[/]");
+        }
+        else if (outcome == RunOutcome.Emitted)
+        {
+            AnsiConsole.MarkupLine("[yellow]Written without an acceptance check.[/] What the checkers said is in run.json.");
         }
         else if (outcome == RunOutcome.ConfigError)
         {

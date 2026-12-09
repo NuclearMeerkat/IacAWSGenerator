@@ -10,7 +10,7 @@ namespace IacAgent.Host.Benchmark;
 /// <summary>One suite combination and the CSV row built from its run.json.</summary>
 internal sealed record Combination(
     BenchmarkTask Task,
-    string Profile,
+    BenchmarkArm Arm,
     BenchmarkModel Model,
     string Temperature,
     string Security,
@@ -23,10 +23,13 @@ internal sealed record Combination(
     bool Verbose,
     string ToolVersion)
 {
+    /// <summary>The profile this arm runs.</summary>
+    public string Profile => Arm.Profile;
+
     public string Directory => Path.Combine(
         Root,
         Task.Id,
-        Profile,
+        Arm.Name,
         ModelFolder(),
         Temperature,
         Security,
@@ -48,7 +51,11 @@ internal sealed record Combination(
             Verbose,
             Security,
             ToolVersion,
-            Temperature);
+            Temperature)
+        {
+            Ungated = Arm.Ungated,
+            Tools = Arm.Tools ? ToolPolicy.Default : ToolPolicy.Off,
+        };
     }
 
     public IReadOnlyList<string> Row(
@@ -83,7 +90,10 @@ internal sealed record Combination(
         [
             Task.Prompt,
             Task.Id,
-            Profile,
+            Arm.Name,
+            Arm.Profile,
+            Arm.Ungated ? "no" : "yes",
+            Arm.Tools ? "yes" : "no",
             Model.Strong,
             cheap,
             Temperature,
@@ -186,8 +196,14 @@ internal static class BenchmarkRow
 
         // A rejected run has an outcome, not a quality. Scoring it 0 put "did not work" on the
         // same scale as "worked badly", which makes a mean over repeats meaningless.
-        var accepted = string.Equals(document.Outcome, nameof(RunOutcome.Succeeded), StringComparison.Ordinal);
-        var quality = accepted ? QualityScore.SQuality(sFunc, sArch) : null;
+        //
+        // An ungated arm is never rejected, so the same reasoning now keys off vGate as well: a run
+        // that emitted a configuration validate rejects has no quality either, and leaving it empty
+        // keeps a mean over one arm comparable with a mean over another. Pass rate is the statistic
+        // that carries those runs, in every arm.
+        var finished = string.Equals(document.Outcome, nameof(RunOutcome.Succeeded), StringComparison.Ordinal)
+            || string.Equals(document.Outcome, nameof(RunOutcome.Emitted), StringComparison.Ordinal);
+        var quality = finished && vGate == 1 ? QualityScore.SQuality(sFunc, sArch) : null;
         return combination.Row(
             document.Outcome,
             document.Iterations.Count,

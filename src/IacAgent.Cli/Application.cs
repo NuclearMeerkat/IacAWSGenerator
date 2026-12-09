@@ -99,6 +99,7 @@ public static class Application
                 settings.Temperature)
             {
                 Tools = settings.Tools ? ToolPolicy.Default : ToolPolicy.Off,
+                Ungated = settings.Ungated,
                 NamedAddresses = authorised,
             },
             cancellationToken).ConfigureAwait(false);

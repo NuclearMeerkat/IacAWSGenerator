@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -67,7 +67,7 @@ public static class BenchmarkCommand
     {
         foreach (var task in suite.Tasks)
         {
-            foreach (var profile in suite.Profiles)
+            foreach (var arm in suite.Arms)
             {
                 foreach (var model in suite.Models)
                 {
@@ -81,7 +81,7 @@ public static class BenchmarkCommand
                                 {
                                     yield return new Combination(
                                         task,
-                                        profile,
+                                        arm,
                                         model,
                                         temperature,
                                         security,

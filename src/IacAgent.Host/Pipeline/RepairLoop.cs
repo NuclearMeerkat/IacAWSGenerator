@@ -69,11 +69,12 @@ internal sealed class RepairLoop(
             newAssumptions = assumptions.Count > before;
             state = await WriteAndCheckAsync(outputDirectory, state, turn, request.Existing, cancellationToken).ConfigureAwait(false);
             RecordIteration(recorder, state, Add(turn.IterationTokens, reviewTokens), openingTokens, tools);
-            var next = DecideNext(state, loop);
+            var next = request.Ungated ? NextStep.Succeed : DecideNext(state, loop);
             if (next == NextStep.Succeed)
             {
                 recorder.Include(await RunReviewerAsync(profile, request, outputDirectory, requirements, state, assumptions, cancellationToken).ConfigureAwait(false));
-                return new RepairResult(RunOutcome.Succeeded, state.Files, state.SetAside.Count);
+                var outcome = request.Ungated ? RunOutcome.Emitted : RunOutcome.Succeeded;
+                return new RepairResult(outcome, state.Files, state.SetAside.Count);
             }
 
             if (next == NextStep.Stop)
@@ -215,6 +216,10 @@ internal sealed class RepairLoop(
         recorder.RecordIteration(new IterationRecord(state.Repairs + 1, gates, tokens, tools?.Calls, tools?.ElapsedMs ?? 0));
     }
 
+    /// <summary>
+    /// Whether to stop, repair, or accept. An ungated run never reaches this: it takes the first
+    /// artifact, because the arm exists to measure one attempt rather than a loop.
+    /// </summary>
     private static NextStep DecideNext(RepairState state, LoopPolicy loop)
     {
         if (state.LastResults.All(result => result.Passed))

@@ -1,16 +1,31 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 
 namespace IacAgent.Host.Benchmark;
 
 internal sealed record BenchmarkModel(string Strong, string? Cheap);
 
+/// <summary>
+/// One arm of the comparison: a profile plus how much machinery wraps it.
+/// </summary>
+/// <remarks>
+/// Profiles alone differ only in agent count, with the gates, the repair loop and the ownership
+/// rules held constant, so a table of profiles measures the one thing this project is not about. An
+/// arm names the layer instead: one agent with nothing, three agents with nothing, the full pipeline,
+/// and the full pipeline without tools. Each adds one layer to the one before.
+/// </remarks>
+/// <param name="Name">The label, and the folder. Distinct arms over one profile must not collide.</param>
+/// <param name="Profile">The registered profile to run.</param>
+/// <param name="Ungated">True to run the checkers for the record and accept the first artifact.</param>
+/// <param name="Tools">True to let the agents run the checkers themselves while drafting.</param>
+internal sealed record BenchmarkArm(string Name, string Profile, bool Ungated, bool Tools);
+
 internal sealed record BenchmarkTask(string Id, string Prompt, decimal? Budget, IReadOnlyList<IntentCheck>? Expect);
 
 internal sealed record BenchmarkSuite(
     string Name,
     int Repeat,
-    IReadOnlyList<string> Profiles,
+    IReadOnlyList<BenchmarkArm> Arms,
     IReadOnlyList<BenchmarkModel> Models,
     IReadOnlyList<string> Temperatures,
     IReadOnlyList<string> Security,
@@ -41,7 +56,7 @@ internal sealed record BenchmarkSuite(
             return new BenchmarkSuite(
                 ReadName(document.RootElement),
                 ReadRepeat(document.RootElement),
-                ReadStrings(document.RootElement, "profiles", "A suite needs at least one profile."),
+                ReadArms(document.RootElement),
                 ReadModels(document.RootElement),
                 ReadTemperatures(document.RootElement),
                 ReadSecurity(document.RootElement),
@@ -49,6 +64,60 @@ internal sealed record BenchmarkSuite(
                 ReadTimeout(document.RootElement),
                 ReadTasks(document.RootElement));
         }
+    }
+
+    /// <summary>
+    /// Reads the arms, or builds one per profile for a suite written before arms existed.
+    /// </summary>
+    private static IReadOnlyList<BenchmarkArm> ReadArms(JsonElement root)
+    {
+        if (!root.TryGetProperty("arms", out var arms) || arms.ValueKind != JsonValueKind.Array)
+        {
+            return ReadStrings(root, "profiles", "A suite needs at least one profile or arm.")
+                .Select(profile => new BenchmarkArm(profile, profile, false, false))
+                .ToList();
+        }
+
+        var read = new List<BenchmarkArm>();
+        foreach (var arm in arms.EnumerateArray())
+        {
+            if (arm.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException("Each arm must be an object.");
+            }
+
+            var profile = ReadString(arm, "profile");
+            if (string.IsNullOrWhiteSpace(profile))
+            {
+                throw new InvalidOperationException("Each arm needs a profile.");
+            }
+
+            var name = ReadString(arm, "name");
+            name = string.IsNullOrWhiteSpace(name) ? profile : name;
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new InvalidOperationException($"The arm name '{name}' cannot be a folder.");
+            }
+
+            read.Add(new BenchmarkArm(name, profile, ReadFlag(arm, "ungated"), ReadFlag(arm, "tools")));
+        }
+
+        if (read.Count == 0)
+        {
+            throw new InvalidOperationException("A suite needs at least one arm.");
+        }
+
+        if (read.Select(arm => arm.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != read.Count)
+        {
+            throw new InvalidOperationException("Two arms share a name, so their runs would share a folder.");
+        }
+
+        return read;
+    }
+
+    private static bool ReadFlag(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
     }
 
     private static string ReadName(JsonElement root)

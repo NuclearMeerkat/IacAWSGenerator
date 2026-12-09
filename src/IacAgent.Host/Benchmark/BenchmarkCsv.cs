@@ -9,7 +9,7 @@ internal static class BenchmarkCsv
     {
         var builder = new StringBuilder();
         builder.AppendLine(
-            "prompt,task,profile,strongModel,cheapModel,temperature,security,maxRetries,repeat,outcome,iterations," +
+            "prompt,task,arm,profile,gated,tools,strongModel,cheapModel,temperature,security,maxRetries,repeat,outcome,iterations," +
             "inputTokens,outputTokens,cost,duration,resourceCount,blockingIssues,advisoryIssues," +
             "firstBlocking,peakBlocking,intentMet,missingGroups," +
             "sFunc,sArch,sTrivy," +
