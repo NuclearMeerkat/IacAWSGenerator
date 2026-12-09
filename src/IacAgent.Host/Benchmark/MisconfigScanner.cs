@@ -1,4 +1,5 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
+using IacAgent.Host.Findings;
 
 namespace IacAgent.Host.Benchmark;
 

@@ -1,4 +1,5 @@
 using IacAgent.Core;
+using IacAgent.Plugins.Agents.Analyse;
 using IacAgent.Plugins.Agents.Full;
 using IacAgent.Plugins.Agents.Solo;
 using IacAgent.Plugins.Agents.Trio;
@@ -11,7 +12,7 @@ namespace IacAgent.Plugins.Agents;
 /// <summary>Registers the agent profiles.</summary>
 public static class AgentsServiceCollectionExtensions
 {
-    /// <summary>Adds the solo, trio, and full profiles.</summary>
+    /// <summary>Adds the solo, trio, full, and analyse profiles.</summary>
     public static IServiceCollection AddAgents(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -25,6 +26,7 @@ public static class AgentsServiceCollectionExtensions
         services.AddSingleton<IProfileDefinition, SoloProfile>();
         services.AddSingleton<IProfileDefinition, TrioProfile>();
         services.AddSingleton<IProfileDefinition, FullProfile>();
+        services.AddSingleton<IProfileDefinition, AnalyseProfile>();
         return services;
     }
 }

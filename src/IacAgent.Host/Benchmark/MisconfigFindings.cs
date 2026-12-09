@@ -1,4 +1,6 @@
-using System.Text.Json;
+﻿using System.Text.Json;
+
+using IacAgent.Host.Findings;
 
 namespace IacAgent.Host.Benchmark;
 

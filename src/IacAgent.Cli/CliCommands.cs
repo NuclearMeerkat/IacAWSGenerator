@@ -1,4 +1,4 @@
-using System.CommandLine;
+﻿using System.CommandLine;
 
 using IacAgent.Host.Configuration;
 
@@ -11,11 +11,13 @@ internal static class CliCommands
         Func<ParseResult, CancellationToken, Task<int>> doctor,
         Func<ParseResult, CancellationToken, Task<int>> review,
         Func<ParseResult, CancellationToken, Task<int>> bench,
-        Func<ParseResult, CancellationToken, Task<int>> init)
+        Func<ParseResult, CancellationToken, Task<int>> init,
+        Func<ParseResult, CancellationToken, Task<int>> analyse)
     {
         var root = new RootCommand("Generate AWS Terraform from a prompt. Agents propose code. Gates accept it.");
         root.Subcommands.Add(CreateGenerate(generate));
         root.Subcommands.Add(CreateInit(init));
+        root.Subcommands.Add(CreateAnalyse(analyse));
         root.Subcommands.Add(CreateDoctor(doctor));
         root.Subcommands.Add(CreateReview(review));
         root.Subcommands.Add(CreateBench(bench));
@@ -113,6 +115,30 @@ internal static class CliCommands
         command.Options.Add(new Option<bool>("--tools") { Description = "Let the agents run the checkers themselves while drafting. The gates still decide." });
         command.Options.Add(new Option<bool>("--verbose") { Description = "Write debug logs." });
         command.SetAction((parseResult, cancellationToken) => generate(parseResult, cancellationToken));
+        return command;
+    }
+
+    public static (string Directory, string Question, string? ModelStrong, string? ModelCheap, string? Endpoint) ReadAnalyse(ParseResult parseResult)
+    {
+        var command = (Command)parseResult.CommandResult.Command;
+        var argument = command.Arguments.OfType<Argument<string>>().SingleOrDefault();
+        return (
+            ReadString(parseResult, Find<string>(command, "--out")) ?? ".",
+            (argument is null ? null : parseResult.GetValue(argument)) ?? string.Empty,
+            ReadString(parseResult, Find<string>(command, "--model-strong")),
+            ReadString(parseResult, Find<string>(command, "--model-cheap")),
+            ReadString(parseResult, Find<string>(command, "--endpoint")));
+    }
+
+    private static Command CreateAnalyse(Func<ParseResult, CancellationToken, Task<int>> analyse)
+    {
+        var command = new Command("analyse", "Read the Terraform in a directory and explain it. Writes no Terraform.");
+        command.Arguments.Add(new Argument<string>("question") { Description = "What you want to know. Optional.", Arity = ArgumentArity.ZeroOrOne });
+        command.Options.Add(new Option<string>("--out") { Description = "Directory to read. Defaults to the current one." });
+        command.Options.Add(new Option<string>("--model-strong") { Description = "Strong-tier model id." });
+        command.Options.Add(new Option<string>("--model-cheap") { Description = "Cheap-tier model id." });
+        command.Options.Add(new Option<string>("--endpoint") { Description = "Local model server. Omit this to use OpenRouter." });
+        command.SetAction((parseResult, cancellationToken) => analyse(parseResult, cancellationToken));
         return command;
     }
 

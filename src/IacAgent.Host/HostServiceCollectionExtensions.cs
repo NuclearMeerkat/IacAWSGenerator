@@ -1,4 +1,5 @@
-using IacAgent.Core;
+﻿using IacAgent.Core;
+using IacAgent.Host.Analyse;
 using IacAgent.Host.Doctor;
 using IacAgent.Host.Pipeline;
 using IacAgent.Host.Review;
@@ -22,6 +23,7 @@ public static class HostServiceCollectionExtensions
         services.AddSingleton<PipelineRunner>();
         services.AddSingleton<Doctor.Doctor>();
         services.AddSingleton<PlanReviewer>();
+        services.AddSingleton<AnalyseCommand>();
 
         // A host with no front end has nobody to ask, which is a real state rather than a missing
         // dependency: the ownership rules hold either way, and a run from a script must still work.

@@ -1,9 +1,10 @@
-using System.CommandLine;
+﻿using System.CommandLine;
 using System.Reflection;
 using System.Text.Json;
 
 using IacAgent.Core;
 using IacAgent.Host;
+using IacAgent.Host.Analyse;
 using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Init;
@@ -31,7 +32,7 @@ public static class Application
     /// <summary>Parses arguments and runs doctor or generate.</summary>
     public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
-        var root = CliCommands.Create(GenerateAsync, DoctorAsync, ReviewAsync, BenchAsync, InitAsync);
+        var root = CliCommands.Create(GenerateAsync, DoctorAsync, ReviewAsync, BenchAsync, InitAsync, AnalyseAsync);
         var parsed = root.Parse(args);
         if (parsed.Errors.Count > 0)
         {
@@ -98,6 +99,37 @@ public static class Application
         var report = await command.RunAsync(directory, reset, autoApprove, cancellationToken).ConfigureAwait(false);
         InitConsole.Write(report);
         return report.Cancelled ? ExitCodes.ConfigError : ExitCodes.Success;
+    }
+
+    /// <summary>
+    /// Reads a configuration and explains it. The profile it runs has no developer, so this path
+    /// cannot write Terraform however the request is phrased.
+    /// </summary>
+    private static async Task<int> AnalyseAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    {
+        var (directory, question, strong, cheap, endpoint) = CliCommands.ReadAnalyse(parseResult);
+        var overlay = new SettingsOverlay
+        {
+            OutputDirectory = directory,
+            ModelStrong = strong,
+            ModelCheap = cheap,
+            Endpoint = endpoint,
+        };
+        if (!TryCompose(overlay, out var settings, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return ExitCodes.ConfigError;
+        }
+
+        using var host = CreateHost(settings);
+        if (host is null)
+        {
+            return ExitCodes.ConfigError;
+        }
+
+        var command = host.Services.GetRequiredService<AnalyseCommand>();
+        AnalyseConsole.Write(await command.RunAsync(directory, question, cancellationToken).ConfigureAwait(false));
+        return ExitCodes.Success;
     }
 
     private static IReadOnlyList<IRedactionRule> RedactionRules()

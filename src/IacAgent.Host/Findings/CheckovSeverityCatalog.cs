@@ -1,7 +1,7 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 
-namespace IacAgent.Host.Benchmark;
+namespace IacAgent.Host.Findings;
 
 /// <summary>Maps a Checkov id to a grade. The file is Prisma's published table; the overrides correct grades that contradict the finding.</summary>
 internal static class CheckovSeverityCatalog
@@ -60,7 +60,7 @@ internal static class CheckovSeverityCatalog
 
     private static Dictionary<string, FindingSeverity> Load()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IacAgent.Host.Benchmark.checkov_severity_mappings.json")
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("IacAgent.Host.Findings.checkov_severity_mappings.json")
             ?? throw new InvalidOperationException("The Checkov severity map is missing from the assembly.");
         using var document = JsonDocument.Parse(stream);
         var map = new Dictionary<string, FindingSeverity>(StringComparer.Ordinal);
