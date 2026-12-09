@@ -760,9 +760,48 @@ Each step is independently shippable and leaves the tool working.
    only for a single arm. With `tools: ["off","on"]` the off arm *is* the failure-rich world,
    permanently rather than historically, so the re-planner stays measurable either way. Order on
    product value instead.
-6. **Destroy detection** — `terraform plan -refresh=false` against an existing local state file, as
-   an advisory check first and a gate once it is trusted. Promoted into the spine because without it
-   "supports existing infrastructure" cannot be said honestly.
+6. **Destroy detection** — promoted into the spine because without it "supports existing
+   infrastructure" cannot be said honestly. **Done 9 December**, and not as scoped here. Decision 16
+   said local state only and no credentials; the first half of that turned out to be impossible and
+   the second half turned out to be free.
+
+   A plain `terraform plan` cannot run offline with the AWS provider at all: it calls
+   `STS GetCallerIdentity` while configuring itself, failing on an IMDS timeout with no credentials
+   and on `InvalidClientTokenId` with dummy ones. A state-versus-configuration diff was nearly
+   accepted instead. What rescued it was a Terraform **override file** — the provider's `skip_*`
+   arguments live on the user's provider block, which a run does not own, but an override merges into
+   whatever block is there. A plan then completes in about two seconds with no credentials, no
+   network and no environment variable.
+
+   The diff was kept as the fallback and is the weaker answer: an end-to-end run asked for a queue to
+   be replaced, the model changed an immutable attribute, and the resource stayed declared — so the
+   diff reported nothing removed while the plan reported `replace`. Replacement detection is
+   available from the plan and from nothing else, the published provider schema included.
+
+   Still blocking rather than asking: in auto mode a request that legitimately wants a resource
+   replaced cannot complete. Routing that through the interactive review is the next piece.
+
+### Where the spine actually left things, 9 December
+
+The six steps are done, with tools (5a) built early. `generate --fix` landed with step 4, and two
+backlog items were closed on the way because the work ran through them: **E2**, the repair-churn
+columns, and **D1**, the gate-name literals.
+
+Two things are not done and are worth naming separately from the list below, because neither is a
+feature:
+
+1. **The suite has not been run once against any of this.** Section 10 says to re-run after step 1
+   and keep both pictures. The old baseline was preserved; no new one exists. A1, the ownership
+   rules, the review and the tools are all unmeasured, and the handful of single runs used to verify
+   them are anecdotes.
+2. **Most of the spine is invisible to the suite as it stands.** Every task starts from an empty
+   directory, so steps 2, 3, 4 and 6 cannot be seen by the harness at all. Brownfield suite tasks
+   stopped being optional at step 2.
+
+Also carried over, each small on its own: only the developer has a toolbox, so the per-role grants in
+section 7A are unwired; the scope rules in R5 are decided and implemented nowhere, so nothing yet
+declines a request for a React dashboard; and `tools: ["off","on"]`, the `doctor` check for function
+calling, and the held-out-scanner decision in section 10 are all still open.
 
 ### Afterwards, in this order
 
