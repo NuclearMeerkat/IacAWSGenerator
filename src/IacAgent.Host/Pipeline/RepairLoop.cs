@@ -63,7 +63,7 @@ internal sealed class RepairLoop(
 
             // A toolbox per iteration, not per run: the call ceilings and the repeat suppression are
             // both meant to reset once the agent has actually changed something.
-            var tools = Toolbox(developers.FirstOrDefault(), request, outputDirectory);
+            var tools = Toolbox(developers.FirstOrDefault(), request, outputDirectory, requirements);
             var before = assumptions.Count;
             var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, designNotes, assumptions, state, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
             newAssumptions = assumptions.Count > before;
@@ -92,9 +92,9 @@ internal sealed class RepairLoop(
     /// empty toolbox: nothing is attached to the request and nothing is said about tools in the
     /// prompt, so the arm is identical to the behaviour before tools existed.
     /// </summary>
-    private IAgentTools? Toolbox(IAgent? agent, GenerateRequest request, string outputDirectory)
+    private IAgentTools? Toolbox(IAgent? agent, GenerateRequest request, string outputDirectory, string? requirements)
     {
-        return agent is null ? null : RoleTools.Create(agent, request, outputDirectory, gates, processRunner);
+        return agent is null ? null : RoleTools.Create(agent, request, outputDirectory, gates, processRunner, UsageLoad.FromRequirements(requirements));
     }
 
     private static string? BriefFor(IReadOnlyDictionary<string, string>? briefs, string agent)
@@ -284,7 +284,7 @@ internal sealed class RepairLoop(
         logger.LogInformation("A reviewer asked for one revision.");
         var accepted = state;
         var revising = state with { Repairs = Math.Max(state.Repairs, 1) };
-        var tools = Toolbox(developers[0], request, outputDirectory);
+        var tools = Toolbox(developers[0], request, outputDirectory, requirements);
         var turn = await AskDeveloperAsync(developers, request, outputDirectory, requirements, review.Requests, assumptions, revising, tools, BriefFor(briefs, "developer"), cancellationToken).ConfigureAwait(false);
         var revised = await WriteAndCheckAsync(outputDirectory, revising, turn, request.Existing, requirements, cancellationToken).ConfigureAwait(false);
         if (revised.LastResults.All(result => result.Passed))

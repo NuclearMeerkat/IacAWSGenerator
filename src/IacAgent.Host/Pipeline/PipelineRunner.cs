@@ -1,4 +1,5 @@
 ﻿using IacAgent.Core;
+using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Doctor;
 using IacAgent.Host.Recording;
@@ -151,7 +152,9 @@ public sealed class PipelineRunner
             loop.MaxRepairIterations);
 
         var stage = new OpeningStage(_logger);
-        IAgentTools? ToolsFor(IAgent agent) => RoleTools.Create(agent, request, workspace, _gates, _processRunner);
+        // Only the developer is granted check, the one tool that prices at a load, so the agents that
+        // run before the requirements exist never use this one.
+        IAgentTools? ToolsFor(IAgent agent) => RoleTools.Create(agent, request, workspace, _gates, _processRunner, UsageLoad.Small);
         var opening = await stage.RunOrchestratorsAsync(profile, request, assumptions, ToolsFor, cancellationToken).ConfigureAwait(false);
         understood(opening.Requirements);
         if (opening.Kind == OpeningKind.NeedsHuman)

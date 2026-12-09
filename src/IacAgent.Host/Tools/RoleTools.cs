@@ -1,4 +1,5 @@
 using IacAgent.Core;
+using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 
 namespace IacAgent.Host.Tools;
@@ -15,7 +16,8 @@ internal static class RoleTools
         GenerateRequest request,
         string workspace,
         IReadOnlyList<IGate> gates,
-        IProcessRunner processRunner)
+        IProcessRunner processRunner,
+        UsageLoad load)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(request);
@@ -31,39 +33,26 @@ internal static class RoleTools
 
         var policy = request.Tools.Only(granted);
         return policy.Enabled
-            ? new AgentToolbox(gates, processRunner, workspace, request.Existing, policy)
+            ? new AgentToolbox(gates, processRunner, workspace, request.Existing, policy, load)
             : null;
     }
 
-    /// <summary>The tools this agent may call. The developer never receives Trivy or a cost estimate.</summary>
+    /// <summary>
+    /// The tools this agent may call. Only the developer gets <c>check</c>: its draft is the one thing
+    /// no gate has judged yet. Reviewers run after the gates and are handed their findings, so a
+    /// checker would only repeat them. Reading a project file is offered to everyone, and only when
+    /// the project had files before the run.
+    /// </summary>
     public static string[] Granted(IAgent agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
         return agent.Name switch
         {
-            "security-reviewer" =>
-            [
-                ToolPolicy.Names.ResourceSchema,
-                ToolPolicy.Names.ScanSecurity,
-                ToolPolicy.Names.ReadProjectFile,
-            ],
-            "finops-explainer" =>
-            [
-                ToolPolicy.Names.ReadProjectFile,
-                ToolPolicy.Names.EstimateCost,
-            ],
+            "security-reviewer" => [ToolPolicy.Names.ResourceSchema, ToolPolicy.Names.ReadProjectFile],
             _ => agent.Role switch
             {
-                AgentRole.Orchestrator => [ToolPolicy.Names.ResourceSchema, ToolPolicy.Names.ReadProjectFile],
-                AgentRole.Advisor => [ToolPolicy.Names.ReadProjectFile],
-                AgentRole.Developer =>
-                [
-                    ToolPolicy.Names.Validate,
-                    ToolPolicy.Names.ResourceSchema,
-                    ToolPolicy.Names.ScanSecurity,
-                    ToolPolicy.Names.ReadProjectFile,
-                ],
-                _ => [],
+                AgentRole.Developer => [ToolPolicy.Names.Check, ToolPolicy.Names.ResourceSchema, ToolPolicy.Names.ReadProjectFile],
+                _ => [ToolPolicy.Names.ReadProjectFile],
             },
         };
     }

@@ -376,7 +376,7 @@ The Phase 0 attempt is in `docs/aot-notes.md` (blocked by a missing C++ linker).
 
 ## 10. Current state
 
-Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `feat/agent-context`, not yet on `main`. 482 tests pass, the build has no warnings, and `dotnet format` is clean.
+Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `feat/agent-context`, not yet on `main`. 484 tests pass, the build has no warnings, and `dotnet format` is clean.
 
 Working:
 

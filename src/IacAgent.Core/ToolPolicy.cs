@@ -18,20 +18,14 @@ public sealed record ToolPolicy(IReadOnlyList<ToolLimit> Limits, int MaxTotalMs)
     /// <summary>Known tool names, so a limit and a call site cannot drift apart.</summary>
     public static class Names
     {
-        /// <summary>Validates the current draft.</summary>
-        public const string Validate = "validate";
+        /// <summary>Runs every gate on the current draft and reports what would block it.</summary>
+        public const string Check = "check";
 
         /// <summary>Reports whether a resource supports an argument at the pinned provider version.</summary>
         public const string ResourceSchema = "resource_schema";
 
-        /// <summary>Scans the current draft for misconfiguration.</summary>
-        public const string ScanSecurity = "scan_security";
-
         /// <summary>Reads one file that existed before the run.</summary>
         public const string ReadProjectFile = "read_project_file";
-
-        /// <summary>Prices the current draft at the declared load.</summary>
-        public const string EstimateCost = "estimate_cost";
     }
 
     /// <summary>No tools at all. This is the control arm, and it reaches the model as a null toolbox.</summary>
@@ -39,15 +33,13 @@ public sealed record ToolPolicy(IReadOnlyList<ToolLimit> Limits, int MaxTotalMs)
 
     /// <summary>
     /// The default ceilings. Small on purpose: a tool is for checking work before submitting it, not
-    /// for searching. Two validates is draft-then-confirm; a third would be a loop.
+    /// for searching. Two checks is draft-then-confirm; a third would be a loop.
     /// </summary>
     public static ToolPolicy Default { get; } = new(
         [
-            new ToolLimit(Names.Validate, 2),
+            new ToolLimit(Names.Check, 2),
             new ToolLimit(Names.ResourceSchema, 8),
-            new ToolLimit(Names.ScanSecurity, 1),
             new ToolLimit(Names.ReadProjectFile, 5),
-            new ToolLimit(Names.EstimateCost, 1),
         ],
         MaxTotalMs: 120_000);
 

@@ -569,15 +569,19 @@ one file or one attribute, and answer a question about something that is not a g
 tools work the gates pass on the first run and become a receipt rather than a feedback loop — which
 is the point, and it is what keeps `V`, reproducibility and `--budget` intact.
 
-### The six tools
+### The tools
+
+*Revised 9 December after the pilot.* The first design had six tools, including `validate`,
+`scan_security` and `estimate_cost` for several roles. Reviewers run after the gates and are handed
+their findings, so those checkers only repeated a verdict the agent already had. The rule now: **a
+tool exists only to give an agent something its input does not contain** — a preview of a verdict
+nobody has given yet, or data it cannot otherwise see.
 
 | Tool | What it answers | Notes |
 |---|---|---|
-| `validate(files)` | does this draft parse and resolve | the draft's files, laid over a scratch copy of the workspace as the host will merge them |
+| `check(files)` | what would the gates say about this draft | every gate, in order, on the draft laid over a scratch copy of the workspace as the host will merge it, at the task's usage load; only blocking issues are reported, as a repair would send them; submits nothing |
 | `resource_schema(type, attribute)` | is this argument supported at this provider version | **host-parsed**, see below |
-| `scan_security(files)` | what would Checkov say about this draft | advisory; scanner set depends on the role; no files scans what was written |
 | `read_project_file(path)` | what is actually in this existing file | path checked against the frozen snapshot; not offered when the project had no files |
-| `estimate_cost()` | what does this cost a month at the declared load | one call per run; see the hazard below |
 | `plan()` | would this change destroy anything | **not a tool** — see below |
 
 `resource_schema` is the highest-value one, because it closes both observed systematic failures:
@@ -593,18 +597,16 @@ context. A tool would let an agent decide when safety gets checked.
 
 ### Who gets what
 
-Three of the six are meaningless before any Terraform exists, so the split is mostly decided by where
-an agent sits in the pipeline rather than by preference. The rule for the rest: **an agent gets a tool
-when the answer can change what that agent outputs.** Anything else is tokens.
-
 | | Orchestrator | Architect | Developer | Security | FinOps |
 |---|---|---|---|---|---|
-| | *briefs, re-plans* | *pre-write* | *the only writer* | *advisory* | *advisory* |
-| `validate()` | – | – | **yes** | – | – |
-| `resource_schema()` | yes | – | **yes** | **yes** | – |
-| `scan_security()` | – | – | yes, Checkov only | yes, **plus Trivy** | – |
-| `read_project_file()` | yes | yes | **yes** | yes | yes |
-| `estimate_cost()` | – | – | – | – | **yes** |
+| `check(files)` | – | – | **yes** | – | – |
+| `resource_schema()` | – | – | **yes** | yes | – |
+| `read_project_file()` | yes | yes | yes | yes | yes |
+
+`read_project_file` is offered only when the project had files before the run. On a new project only
+the developer has tools, so the arm with tools differs from the arm without in exactly one thing: the
+developer can see the gates' verdict before it answers. The reasoning below is the original design,
+kept for the record; where it argues for a checker on another role, the revision above replaces it.
 
 Why each of the less obvious ones:
 

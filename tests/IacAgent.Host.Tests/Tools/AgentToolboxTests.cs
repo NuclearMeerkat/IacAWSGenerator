@@ -1,18 +1,19 @@
 using IacAgent.Core;
+using IacAgent.Host.Benchmark;
 using IacAgent.Host.Configuration;
 using IacAgent.Host.Tools;
 
 namespace IacAgent.Host.Tests.Tools;
 
 /// <summary>
-/// The checking tools must see the draft the way the gate will see the answer: the draft laid over
-/// the configuration as it stands. In the 9 December pilot they read the workspace instead, which
-/// holds the previous attempt, and a developer that had fixed its error was told it was still there.
+/// check must give the draft the verdict the gates are about to give it: the draft laid over the
+/// configuration as it stands, every gate, only what blocks. In the 9 December pilot the tools read
+/// the workspace instead, which holds the previous attempt, and a developer that had fixed its error
+/// was told it was still there.
 /// </summary>
 public sealed class AgentToolboxTests : IDisposable
 {
     private readonly string _workspace = Directory.CreateTempSubdirectory("iacagent-toolbox-").FullName;
-    private readonly RecordingGate _gate = new();
 
     public void Dispose()
     {
@@ -20,83 +21,126 @@ public sealed class AgentToolboxTests : IDisposable
     }
 
     [Fact]
-    public async Task ValidateAsync_Draft_GateSeesTheDraftNotThePreviousAttempt()
+    public async Task CheckAsync_Draft_GatesSeeTheDraftNotThePreviousAttempt()
     {
         Write("main.tf", "previous attempt");
+        var validate = new RecordingGate(KnownGates.Validate, 10);
 
-        await Toolbox().ValidateAsync([new GeneratedFile("main.tf", "fixed"), new GeneratedFile("handler.py", "def handler(e, c): pass")], CancellationToken.None);
+        await Toolbox(validate).CheckAsync([new GeneratedFile("main.tf", "fixed"), new GeneratedFile("handler.py", "def handler(e, c): pass")], CancellationToken.None);
 
-        Assert.Equal("fixed", _gate.Seen["main.tf"]);
-        Assert.True(_gate.Seen.ContainsKey("handler.py"));
+        Assert.Equal("fixed", validate.Seen["main.tf"]);
+        Assert.True(validate.Seen.ContainsKey("handler.py"));
         Assert.Equal("previous attempt", File.ReadAllText(Path.Combine(_workspace, "main.tf")));
-        Assert.False(Directory.Exists(_gate.Directory), "the scratch copy is removed");
+        Assert.False(Directory.Exists(validate.Directory), "the scratch copy is removed");
     }
 
     /// <summary>The host merges an answer over the previous files by path, so a file left out is checked as it stands.</summary>
     [Fact]
-    public async Task ValidateAsync_FilesLeftOut_AreCheckedAsTheyStand()
+    public async Task CheckAsync_FilesLeftOut_AreCheckedAsTheyStand()
     {
         Write("variables.tf", "variable \"x\" {}");
+        var validate = new RecordingGate(KnownGates.Validate, 10);
 
-        await Toolbox().ValidateAsync([new GeneratedFile("main.tf", "new")], CancellationToken.None);
+        await Toolbox(validate).CheckAsync([new GeneratedFile("main.tf", "new")], CancellationToken.None);
 
-        Assert.Equal("variable \"x\" {}", _gate.Seen["variables.tf"]);
-        Assert.Equal("new", _gate.Seen["main.tf"]);
+        Assert.Equal("variable \"x\" {}", validate.Seen["variables.tf"]);
+        Assert.Equal("new", validate.Seen["main.tf"]);
     }
 
-    /// <summary>Terraform calls an empty folder valid; that answer is how an unsent first draft came back clean.</summary>
     [Fact]
-    public async Task ValidateAsync_NothingWrittenAndNoDraft_SaysThereIsNothingToCheck()
+    public async Task CheckAsync_RunsEveryGateInOrder()
     {
-        var result = await Toolbox().ValidateAsync([], CancellationToken.None);
+        var order = new List<string>();
+        var validate = new RecordingGate(KnownGates.Validate, 10, order);
+        var checkov = new RecordingGate(KnownGates.Checkov, 20, order);
+        var infracost = new RecordingGate(KnownGates.Infracost, 30, order);
 
-        Assert.Contains("no Terraform to check", result.Text, StringComparison.Ordinal);
-        Assert.Equal(0, _gate.Runs);
+        await Toolbox(validate, checkov, infracost).CheckAsync([new GeneratedFile("main.tf", "x")], CancellationToken.None);
+
+        Assert.Equal([KnownGates.Validate, KnownGates.Checkov, KnownGates.Infracost], order);
+    }
+
+    /// <summary>A repair sends only blocking issues; advisory findings shown to a developer read as things to add.</summary>
+    [Fact]
+    public async Task CheckAsync_MixedFindings_ReportsOnlyTheBlockingOnes()
+    {
+        var checkov = new RecordingGate(KnownGates.Checkov, 20)
+        {
+            Issues =
+            [
+                new GateIssue("main.tf", 4, "CKV_AWS_24", "error", "SSH is open to the world"),
+                new GateIssue("main.tf", 9, "CKV_AWS_117", "error", "Lambda is not in a VPC", IsBlocking: false),
+            ],
+        };
+
+        var result = await Toolbox(checkov).CheckAsync([new GeneratedFile("main.tf", "x")], CancellationToken.None);
+
+        Assert.Contains("SSH is open to the world", result.Text, StringComparison.Ordinal);
+        Assert.Contains("main.tf:4", result.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("VPC", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckAsync_EveryGatePasses_SaysSoAndThatNothingWasSubmitted()
+    {
+        var result = await Toolbox(new RecordingGate(KnownGates.Validate, 10)).CheckAsync([new GeneratedFile("main.tf", "x")], CancellationToken.None);
+
+        Assert.Contains("Every gate passes", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Nothing has been submitted", result.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>The cost gate prices at the task's load; without the usage file the tool would price a different bill.</summary>
+    [Fact]
+    public async Task CheckAsync_MeteredResource_PricesAtTheTasksLoad()
+    {
+        var infracost = new RecordingGate(KnownGates.Infracost, 30);
+
+        await Toolbox(infracost).CheckAsync([new GeneratedFile("main.tf", "resource \"aws_sqs_queue\" \"orders\" {}\n")], CancellationToken.None);
+
+        Assert.Contains("monthly_requests: 10000", infracost.Seen[InfracostUsage.UsageFile], StringComparison.Ordinal);
+    }
+
+    /// <summary>A finding in a file the run may not touch is set aside by the loop, so the tool must not report it either.</summary>
+    [Fact]
+    public async Task CheckAsync_FindingInAFileThatExistedBefore_IsNotReported()
+    {
+        Write("network.tf", "resource \"aws_vpc\" \"main\" {}");
+        var checkov = new RecordingGate(KnownGates.Checkov, 20)
+        {
+            Issues = [new GateIssue("network.tf", 1, "CKV_AWS_24", "error", "SSH is open to the world")],
+        };
+        var existing = new ExistingConfiguration(["network.tf"], ["aws_vpc.main"], []);
+
+        var result = await Toolbox(existing, checkov).CheckAsync([new GeneratedFile("main.tf", "x")], CancellationToken.None);
+
+        Assert.Contains("Every gate passes", result.Text, StringComparison.Ordinal);
     }
 
     /// <summary>The workspace does not change while the agent drafts; a changed draft is a new question.</summary>
     [Fact]
-    public async Task ValidateAsync_ChangedDraft_RunsAgainAndSameDraftDoesNot()
+    public async Task CheckAsync_ChangedDraft_RunsAgainAndSameDraftDoesNot()
     {
-        var toolbox = Toolbox();
+        var validate = new RecordingGate(KnownGates.Validate, 10);
+        var toolbox = Toolbox(validate);
 
-        await toolbox.ValidateAsync([new GeneratedFile("main.tf", "one")], CancellationToken.None);
-        var repeated = await toolbox.ValidateAsync([new GeneratedFile("main.tf", "one")], CancellationToken.None);
-        await toolbox.ValidateAsync([new GeneratedFile("main.tf", "two")], CancellationToken.None);
+        await toolbox.CheckAsync([new GeneratedFile("main.tf", "one")], CancellationToken.None);
+        var repeated = await toolbox.CheckAsync([new GeneratedFile("main.tf", "one")], CancellationToken.None);
+        await toolbox.CheckAsync([new GeneratedFile("main.tf", "two")], CancellationToken.None);
 
         Assert.False(repeated.Ran);
-        Assert.Equal(2, _gate.Runs);
-        Assert.Equal("two", _gate.Seen["main.tf"]);
+        Assert.Equal(2, validate.Runs);
+        Assert.Equal("two", validate.Seen["main.tf"]);
     }
 
     [Fact]
-    public async Task ValidateAsync_PathOutsideTheProject_IsRefusedWithoutRunningTheGate()
+    public async Task CheckAsync_PathOutsideTheProject_IsRefusedWithoutRunningAGate()
     {
-        var result = await Toolbox().ValidateAsync([new GeneratedFile("../escape.tf", "x")], CancellationToken.None);
+        var validate = new RecordingGate(KnownGates.Validate, 10);
+
+        var result = await Toolbox(validate).CheckAsync([new GeneratedFile("../escape.tf", "x")], CancellationToken.None);
 
         Assert.Contains("relative to the project", result.Text, StringComparison.Ordinal);
-        Assert.Equal(0, _gate.Runs);
-    }
-
-    [Fact]
-    public async Task ScanSecurityAsync_Draft_GateSeesTheDraft()
-    {
-        Write("main.tf", "previous attempt");
-
-        await Toolbox(KnownGates.Checkov).ScanSecurityAsync([new GeneratedFile("main.tf", "fixed")], CancellationToken.None);
-
-        Assert.Equal("fixed", _gate.Seen["main.tf"]);
-    }
-
-    /// <summary>A reviewer has no draft: with no files it scans what was written.</summary>
-    [Fact]
-    public async Task ScanSecurityAsync_NoDraft_ScansTheConfigurationAsItStands()
-    {
-        Write("main.tf", "written");
-
-        await Toolbox(KnownGates.Checkov).ScanSecurityAsync([], CancellationToken.None);
-
-        Assert.Equal("written", _gate.Seen["main.tf"]);
+        Assert.Equal(0, validate.Runs);
     }
 
     [Fact]
@@ -104,18 +148,22 @@ public sealed class AgentToolboxTests : IDisposable
     {
         var developer = new DeveloperStub();
 
-        var greenfield = RoleTools.Create(developer, Request(ExistingConfiguration.None), _workspace, [], new NoProcesses())!;
-        var existing = RoleTools.Create(developer, Request(new ExistingConfiguration(["network.tf"], [], [])), _workspace, [], new NoProcesses())!;
+        var greenfield = RoleTools.Create(developer, Request(ExistingConfiguration.None), _workspace, [], new NoProcesses(), UsageLoad.Small)!;
+        var existing = RoleTools.Create(developer, Request(new ExistingConfiguration(["network.tf"], [], [])), _workspace, [], new NoProcesses(), UsageLoad.Small)!;
 
         Assert.DoesNotContain(ToolPolicy.Names.ReadProjectFile, greenfield.Available);
-        Assert.Contains(ToolPolicy.Names.Validate, greenfield.Available);
+        Assert.Contains(ToolPolicy.Names.Check, greenfield.Available);
         Assert.Contains(ToolPolicy.Names.ReadProjectFile, existing.Available);
     }
 
-    private AgentToolbox Toolbox(string gate = KnownGates.Validate)
+    private AgentToolbox Toolbox(params IGate[] gates)
     {
-        _gate.GateName = gate;
-        return new AgentToolbox([_gate], new NoProcesses(), _workspace, ExistingConfiguration.None, ToolPolicy.Default);
+        return Toolbox(ExistingConfiguration.None, gates);
+    }
+
+    private AgentToolbox Toolbox(ExistingConfiguration existing, params IGate[] gates)
+    {
+        return new AgentToolbox(gates, new NoProcesses(), _workspace, existing, ToolPolicy.Default, UsageLoad.Internal);
     }
 
     private static GenerateRequest Request(ExistingConfiguration existing)
@@ -132,13 +180,13 @@ public sealed class AgentToolboxTests : IDisposable
         File.WriteAllText(Path.Combine(_workspace, name), content);
     }
 
-    private sealed class RecordingGate : IGate
+    private sealed class RecordingGate(string name, int order, List<string>? log = null) : IGate
     {
-        public string GateName { get; set; } = KnownGates.Validate;
+        public string Name => name;
 
-        public string Name => GateName;
+        public int Order => order;
 
-        public int Order => 10;
+        public IReadOnlyList<GateIssue> Issues { get; init; } = [];
 
         public int Runs { get; private set; }
 
@@ -149,6 +197,7 @@ public sealed class AgentToolboxTests : IDisposable
         public Task<GateResult> CheckAsync(Artifact artifact, CancellationToken cancellationToken)
         {
             Runs++;
+            log?.Add(name);
             Directory = artifact.Directory;
             Seen.Clear();
             foreach (var path in System.IO.Directory.EnumerateFiles(artifact.Directory))
@@ -156,7 +205,7 @@ public sealed class AgentToolboxTests : IDisposable
                 Seen[Path.GetFileName(path)] = File.ReadAllText(path);
             }
 
-            return Task.FromResult(new GateResult(Name, true, []));
+            return Task.FromResult(new GateResult(Name, !Issues.Any(issue => issue.IsBlocking), Issues));
         }
     }
 

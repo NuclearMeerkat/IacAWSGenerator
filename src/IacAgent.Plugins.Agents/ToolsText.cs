@@ -25,6 +25,12 @@ namespace IacAgent.Plugins.Agents;
 internal static class ToolsText
 {
     /// <summary>Builds the tool section, or an empty string when the agent has no tools.</summary>
+    /// <remarks>
+    /// Built from the tools the agent actually holds, so a reviewer is never told to check a draft it
+    /// does not write. The finishing rule exists because in the 9 December pilot a developer with tools
+    /// returned no files JSON in 6 of 23 attempts and one without tools in 0 of 22: passing the draft
+    /// to a checker is easy to mistake for handing it in.
+    /// </remarks>
     public static string Preamble(IAgentTools? tools)
     {
         if (tools is null || tools.Available.Count == 0)
@@ -34,25 +40,31 @@ internal static class ToolsText
 
         var builder = new StringBuilder();
         builder.AppendLine();
-        builder.AppendLine("You can run the project's own checkers before you answer. They report; they decide nothing.");
-        builder.AppendLine("The same checks run again after you answer, and that run is what accepts your work.");
-        builder.AppendLine();
-        builder.AppendLine("Write the whole configuration first, then check it. Do not check a draft you have not finished.");
+        builder.AppendLine("You can call the tools below. Call one only when you need information your input does not contain.");
+        builder.AppendLine("A tool answers a question. It changes nothing and submits nothing.");
         builder.AppendLine();
         foreach (var tool in tools.Available)
         {
             Describe(builder, tool, tools.Policy.MaxCalls(tool));
         }
 
+        if (tools.Available.Contains(ToolPolicy.Names.Check, StringComparer.Ordinal))
+        {
+            builder.AppendLine();
+            builder.AppendLine("How to finish: write every file, call check with them, fix what it reports, then give your answer in the exact format above.");
+            builder.AppendLine("check submits nothing. Only your final answer is submitted, so it must contain every file you return, including the ones you passed to check.");
+            builder.AppendLine("The gates run again on your answer, and that run is what accepts your work.");
+        }
+
         builder.AppendLine();
         builder.AppendLine("Asking the same question again without changing anything returns the same answer and teaches you nothing.");
-        builder.AppendLine("When a limit is reached, answer with the work you have. The gates will check it.");
+        builder.AppendLine("When a limit is reached, give your answer with the work you have.");
         return builder.ToString();
     }
 
     /// <summary>
     /// One line per tool, with its own advice. Deliberately not a blanket "use these sparingly":
-    /// a single validate before answering costs seconds and saves a whole repair iteration, so
+    /// one check before answering costs under a minute and saves a whole repair iteration, so
     /// discouraging it in general would suppress the one call that pays for itself.
     /// </summary>
     private static void Describe(StringBuilder builder, string tool, int maxCalls)
@@ -60,16 +72,12 @@ internal static class ToolsText
         var budget = maxCalls.ToString(CultureInfo.InvariantCulture);
         var line = tool switch
         {
-            ToolPolicy.Names.Validate =>
-                $"- validate(files) — run this once before you answer, every time, passing every file you have written or changed. Fix what it reports, then answer. Limit {budget}.",
+            ToolPolicy.Names.Check =>
+                $"- check(files) — run once before you answer, every time, passing every file you have written or changed this turn with its full content. Limit {budget}.",
             ToolPolicy.Names.ResourceSchema =>
                 $"- resource_schema(resourceType, attribute) — use it when you are unsure whether an argument exists at the pinned provider version, instead of guessing. Limit {budget}.",
-            ToolPolicy.Names.ScanSecurity =>
-                $"- scan_security(files) — use it once if you wrote or changed something security relevant, passing those files; with no files it scans the configuration as it stands. Prefer an attribute fix; do not add a resource type to silence a finding. Limit {budget}.",
             ToolPolicy.Names.ReadProjectFile =>
-                $"- read_project_file(path) — use it when a file that was already here decides what you should write. Your own draft is in this message already. Limit {budget}.",
-            ToolPolicy.Names.EstimateCost =>
-                $"- estimate_cost() — use it once. Limit {budget}.",
+                $"- read_project_file(path) — use it when a file that existed before this run decides what you should write or say. Limit {budget}.",
             _ => $"- {tool} — limit {budget}.",
         };
         builder.AppendLine(line);

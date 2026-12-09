@@ -91,7 +91,7 @@ internal sealed class PostGateReview(
             DesignNotes: null,
             Existing: request.Existing,
             Brief: briefs.TryGetValue(reviewer.Name, out var brief) ? brief : null,
-            Tools: RoleTools.Create(reviewer, request, directory, gates, processRunner));
+            Tools: RoleTools.Create(reviewer, request, directory, gates, processRunner, UsageLoad.FromRequirements(requirements)));
     }
 
     private async Task<IReadOnlyList<GateResult>> WithTrivyAsync(

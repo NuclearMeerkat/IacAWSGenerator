@@ -49,11 +49,11 @@ internal static class ToolFunctions
     {
         return tool switch
         {
-            ToolPolicy.Names.Validate => AIFunctionFactory.Create(
+            ToolPolicy.Names.Check => AIFunctionFactory.Create(
                 async ([Description(FilesDescription)] DraftFile[]? files = null, CancellationToken cancellationToken = default) =>
-                    (await tools.ValidateAsync(DraftFile.ToGenerated(files), cancellationToken).ConfigureAwait(false)).Text,
-                ToolPolicy.Names.Validate,
-                "Format, initialise and validate your draft. Returns the errors, or says it is valid."),
+                    (await tools.CheckAsync(DraftFile.ToGenerated(files), cancellationToken).ConfigureAwait(false)).Text,
+                ToolPolicy.Names.Check,
+                "Run every gate on your draft and report what would fail it. Submits nothing."),
 
             ToolPolicy.Names.ResourceSchema => AIFunctionFactory.Create(
                 async (string resourceType, string? attribute, CancellationToken cancellationToken) =>
@@ -61,22 +61,11 @@ internal static class ToolFunctions
                 ToolPolicy.Names.ResourceSchema,
                 "Report whether an AWS resource type supports an argument at the provider version this project pins."),
 
-            ToolPolicy.Names.ScanSecurity => AIFunctionFactory.Create(
-                async ([Description(FilesDescription)] DraftFile[]? files = null, CancellationToken cancellationToken = default) =>
-                    (await tools.ScanSecurityAsync(DraftFile.ToGenerated(files), cancellationToken).ConfigureAwait(false)).Text,
-                ToolPolicy.Names.ScanSecurity,
-                "Scan your draft for misconfiguration. Advisory only."),
-
             ToolPolicy.Names.ReadProjectFile => AIFunctionFactory.Create(
                 async (string path, CancellationToken cancellationToken) =>
                     (await tools.ReadProjectFileAsync(path, cancellationToken).ConfigureAwait(false)).Text,
                 ToolPolicy.Names.ReadProjectFile,
                 "Read one Terraform file that existed in this project before this run started."),
-
-            ToolPolicy.Names.EstimateCost => AIFunctionFactory.Create(
-                async (CancellationToken cancellationToken) => (await tools.EstimateCostAsync(cancellationToken).ConfigureAwait(false)).Text,
-                ToolPolicy.Names.EstimateCost,
-                "Estimate the monthly cost of the Terraform you have written."),
 
             _ => null,
         };

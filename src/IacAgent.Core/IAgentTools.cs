@@ -47,22 +47,14 @@ public interface IAgentTools
     ToolPolicy Policy { get; }
 
     /// <summary>
-    /// Validates <paramref name="draft"/> laid over the configuration as it stands, the same way the
-    /// host will merge the agent's answer. The draft is passed in because it exists only in the
-    /// agent's reply until the agent answers: checking the files on disk instead checks the previous
-    /// attempt, and on a first attempt an empty folder, which Terraform calls valid.
+    /// Runs every gate on <paramref name="draft"/> laid over the configuration as it stands, the way
+    /// the host will merge the agent's answer, and reports what would block it. The same gates, in the
+    /// same order, so the answer is the verdict the gates are about to give. The draft is passed in
+    /// because it exists only in the agent's reply until the agent answers.
     /// </summary>
     /// <param name="draft">The files written or changed this turn. Empty checks the configuration as it stands.</param>
     /// <param name="cancellationToken">Cancellation.</param>
-    Task<ToolResult> ValidateAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken);
-
-    /// <summary>Scans <paramref name="draft"/> laid over the configuration as it stands. Advisory: it decides nothing.</summary>
-    /// <param name="draft">The files written or changed this turn. Empty scans the configuration as it stands.</param>
-    /// <param name="cancellationToken">Cancellation.</param>
-    Task<ToolResult> ScanSecurityAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken);
-
-    /// <summary>Prices the draft at the declared load.</summary>
-    Task<ToolResult> EstimateCostAsync(CancellationToken cancellationToken);
+    Task<ToolResult> CheckAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken);
 
     /// <summary>Reports whether <paramref name="resourceType"/> supports <paramref name="attribute"/>.</summary>
     Task<ToolResult> ResourceSchemaAsync(string resourceType, string? attribute, CancellationToken cancellationToken);

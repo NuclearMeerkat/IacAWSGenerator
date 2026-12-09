@@ -29,8 +29,8 @@ public sealed class ToolsTextTests
 
         await developer.RunAsync(new AgentContext("hello", true), CancellationToken.None);
 
-        Assert.DoesNotContain("validate()", client.LastSystem!, StringComparison.Ordinal);
-        Assert.DoesNotContain("checkers", client.LastSystem, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("check(files)", client.LastSystem!, StringComparison.Ordinal);
+        Assert.DoesNotContain("tools below", client.LastSystem, StringComparison.OrdinalIgnoreCase);
         Assert.Null(client.LastOptions?.Tools);
     }
 
@@ -40,12 +40,12 @@ public sealed class ToolsTextTests
         var client = new ScriptedChatClient(Files);
         using var scope = AgentTestHost.Open(client);
         var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
-        var tools = new FakeTools(ToolPolicy.Default.Only(ToolPolicy.Names.Validate, ToolPolicy.Names.ResourceSchema));
+        var tools = new FakeTools(ToolPolicy.Default.Only(ToolPolicy.Names.Check, ToolPolicy.Names.ResourceSchema));
 
         await developer.RunAsync(new AgentContext("hello", true, Tools: tools), CancellationToken.None);
 
         var names = client.LastOptions!.Tools!.Select(tool => tool.Name).ToList();
-        Assert.Equal([ToolPolicy.Names.Validate, ToolPolicy.Names.ResourceSchema], names);
+        Assert.Equal([ToolPolicy.Names.Check, ToolPolicy.Names.ResourceSchema], names);
     }
 
     /// <summary>
@@ -55,7 +55,7 @@ public sealed class ToolsTextTests
     [Fact]
     public void Preamble_StatesTheLimitThatIsActuallyEnforced()
     {
-        var policy = new ToolPolicy([new ToolLimit(ToolPolicy.Names.Validate, 7)], MaxTotalMs: 1000);
+        var policy = new ToolPolicy([new ToolLimit(ToolPolicy.Names.Check, 7)], MaxTotalMs: 1000);
 
         var text = ToolsText.Preamble(new FakeTools(policy));
 
@@ -64,39 +64,53 @@ public sealed class ToolsTextTests
     }
 
     /// <summary>
-    /// One validate before answering costs seconds and saves a whole repair iteration, so it is the
-    /// one call that must not be discouraged. A blanket "use these sparingly" would suppress it.
+    /// One check before answering costs under a minute and saves a whole repair iteration, so it is
+    /// the one call that must not be discouraged. A blanket "use these sparingly" would suppress it.
     /// </summary>
     [Fact]
-    public void Preamble_AsksForValidateEveryTimeAndForTheOthersOnlyWhenNeeded()
+    public void Preamble_AsksForCheckEveryTimeAndForTheOthersOnlyWhenNeeded()
     {
         var text = ToolsText.Preamble(new FakeTools(ToolPolicy.Default));
 
-        Assert.Contains("run this once before you answer, every time", text, StringComparison.Ordinal);
+        Assert.Contains("run once before you answer, every time", text, StringComparison.Ordinal);
         Assert.Contains("when you are unsure", text, StringComparison.Ordinal);
-        Assert.Contains("once if you wrote or changed something security relevant", text, StringComparison.Ordinal);
+        Assert.Contains("only when you need information your input does not contain", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// In the pilot a developer with tools returned no files JSON in 6 of 23 attempts and one without
+    /// tools in 0 of 22. Passing the draft to a checker must not read as handing it in.
+    /// </summary>
     [Fact]
-    public void Preamble_SaysTheGatesStillDecideAndThatRepeatingIsPointless()
+    public void Preamble_WithCheck_SaysCheckSubmitsNothingAndTheAnswerMustHoldEveryFile()
     {
         var text = ToolsText.Preamble(new FakeTools(ToolPolicy.Default));
 
-        Assert.Contains("they decide nothing", text, StringComparison.Ordinal);
+        Assert.Contains("check submits nothing", text, StringComparison.Ordinal);
+        Assert.Contains("must contain every file you return, including the ones you passed to check", text, StringComparison.Ordinal);
         Assert.Contains("what accepts your work", text, StringComparison.Ordinal);
         Assert.Contains("teaches you nothing", text, StringComparison.Ordinal);
-        Assert.Contains("Write the whole configuration first", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A reviewer writes no files, so it is never told how to finish a draft.</summary>
+    [Fact]
+    public void Preamble_WithoutCheck_SaysNothingAboutDraftsOrSubmitting()
+    {
+        var text = ToolsText.Preamble(new FakeTools(ToolPolicy.Default.Only(ToolPolicy.Names.ResourceSchema, ToolPolicy.Names.ReadProjectFile)));
+
+        Assert.DoesNotContain("check", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("How to finish", text, StringComparison.Ordinal);
+        Assert.Contains("changes nothing and submits nothing", text, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// The draft exists only in the model's reply, so the checker sees it only if the model can pass
     /// it. In the 9 December pilot validate took no arguments and checked the previous attempt instead.
     /// </summary>
-    [Theory]
-    [InlineData(ToolPolicy.Names.Validate)]
-    [InlineData(ToolPolicy.Names.ScanSecurity)]
-    public async Task For_CheckingTool_PassesTheModelsDraftToTheToolbox(string name)
+    [Fact]
+    public async Task For_Check_PassesTheModelsDraftToTheToolbox()
     {
+        const string name = ToolPolicy.Names.Check;
         var tools = new FakeTools(ToolPolicy.Default);
         var function = ToolFunctions.For(tools)!.OfType<AIFunction>().Single(tool => tool.Name == name);
         using var arguments = JsonDocument.Parse("""{"files":[{"path":"main.tf","content":"resource \"x\" \"y\" {}"},{"path":"handler.py","content":"def handler(e, c): pass"}]}""");
@@ -110,10 +124,10 @@ public sealed class ToolsTextTests
     }
 
     [Fact]
-    public async Task For_ValidateWithoutFiles_PassesAnEmptyDraft()
+    public async Task For_CheckWithoutFiles_PassesAnEmptyDraft()
     {
         var tools = new FakeTools(ToolPolicy.Default);
-        var function = ToolFunctions.For(tools)!.OfType<AIFunction>().Single(tool => tool.Name == ToolPolicy.Names.Validate);
+        var function = ToolFunctions.For(tools)!.OfType<AIFunction>().Single(tool => tool.Name == ToolPolicy.Names.Check);
 
         await function.InvokeAsync(new AIFunctionArguments());
 
@@ -139,21 +153,10 @@ public sealed class ToolsTextTests
 
         public IReadOnlyList<GeneratedFile>? LastDraft { get; private set; }
 
-        public Task<ToolResult> ValidateAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
+        public Task<ToolResult> CheckAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
         {
             LastDraft = draft;
-            return Task.FromResult(new ToolResult("valid", true));
-        }
-
-        public Task<ToolResult> ScanSecurityAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken cancellationToken)
-        {
-            LastDraft = draft;
-            return Task.FromResult(new ToolResult("clean", true));
-        }
-
-        public Task<ToolResult> EstimateCostAsync(CancellationToken cancellationToken)
-        {
-            return Task.FromResult(new ToolResult("$0", true));
+            return Task.FromResult(new ToolResult("passes", true));
         }
 
         public Task<ToolResult> ResourceSchemaAsync(string resourceType, string? attribute, CancellationToken cancellationToken)

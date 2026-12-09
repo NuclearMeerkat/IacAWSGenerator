@@ -10,7 +10,7 @@ namespace IacAgent.Host.Tests.Tools;
 /// </summary>
 public sealed class ToolLedgerTests
 {
-    private const string Tool = ToolPolicy.Names.Validate;
+    private const string Tool = ToolPolicy.Names.Check;
 
     [Fact]
     public async Task RunAsync_WithinTheLimit_RunsTheWork()
@@ -121,7 +121,7 @@ public sealed class ToolLedgerTests
 
         Assert.Equal(2, runs);
         Assert.False(third.Ran);
-        Assert.Contains("No validate calls left", third.Text, StringComparison.Ordinal);
+        Assert.Contains("No check calls left", third.Text, StringComparison.Ordinal);
         Assert.Contains("the gates will check it", third.Text, StringComparison.Ordinal);
     }
 
