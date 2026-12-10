@@ -107,11 +107,13 @@ internal sealed record IntentPointer(
                     continue;
                 }
 
-                var name = Referenced(value, To);
-                var target = resources.FirstOrDefault(item => item.Type == To && item.Name == name);
-                if (target is not null && AttributesMatch(target))
+                foreach (var name in ReferencedThroughData(value, resources))
                 {
-                    names.Add(target.Name);
+                    var target = resources.FirstOrDefault(item => item.Type == To && item.Name == name);
+                    if (target is not null && AttributesMatch(target))
+                    {
+                        names.Add(target.Name);
+                    }
                 }
             }
         }
@@ -199,22 +201,46 @@ internal sealed record IntentPointer(
         return values;
     }
 
-    private static string? Referenced(string value, string type)
+    /// <summary>
+    /// Names of <see cref="To"/> resources the value references, directly or through a data block it
+    /// reads. A policy is often written as <c>data "aws_iam_policy_document"</c> whose statement names
+    /// the table, and the role policy only says <c>policy = data.aws_iam_policy_document.x.json</c>;
+    /// on 10 December that one hop scored every such Gemini and DeepSeek run as missing the link.
+    /// </summary>
+    private IEnumerable<string> ReferencedThroughData(string value, IReadOnlyList<TerraformResource> resources)
+    {
+        var names = new HashSet<string>(Referenced(value, To), StringComparer.Ordinal);
+        foreach (var data in resources.Where(item => item.Type.StartsWith(HclReader.DataPrefix, StringComparison.Ordinal)))
+        {
+            if (Referenced(value, data.Type).Contains(data.Name, StringComparer.Ordinal))
+            {
+                names.UnionWith(data.Attributes.Values.SelectMany(attribute => Referenced(attribute, To)));
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>Every name that follows <c>type.</c> in the value, so a policy naming two tables reaches both.</summary>
+    private static IEnumerable<string> Referenced(string value, string type)
     {
         var marker = type + ".";
         var index = value.IndexOf(marker, StringComparison.Ordinal);
-        if (index < 0)
+        while (index >= 0)
         {
-            return null;
-        }
+            var start = index + marker.Length;
+            var end = start;
+            while (end < value.Length && (char.IsLetterOrDigit(value[end]) || value[end] is '_' or '-'))
+            {
+                end++;
+            }
 
-        var start = index + marker.Length;
-        var end = start;
-        while (end < value.Length && (char.IsLetterOrDigit(value[end]) || value[end] is '_' or '-'))
-        {
-            end++;
-        }
+            if (end > start)
+            {
+                yield return value[start..end];
+            }
 
-        return end == start ? null : value[start..end];
+            index = value.IndexOf(marker, end, StringComparison.Ordinal);
+        }
     }
 }

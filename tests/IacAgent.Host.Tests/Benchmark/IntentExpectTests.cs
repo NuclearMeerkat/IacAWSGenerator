@@ -133,6 +133,79 @@ public sealed class IntentExpectTests
         Assert.False(receipt.IsMet(source));
     }
 
+    [Fact]
+    public void IsMet_PolicyFromAPolicyDocument_FollowsTheDataBlockToTheTable()
+    {
+        var check = Assert.Single(Load(TablePolicyPointer));
+        var resources = HclReader.Read("""
+            resource "aws_dynamodb_table" "notes" {
+              name = "notes"
+            }
+            data "aws_iam_policy_document" "lambda" {
+              statement {
+                actions   = ["logs:PutLogEvents"]
+                resources = ["*"]
+              }
+              statement {
+                actions   = ["dynamodb:GetItem"]
+                resources = [aws_dynamodb_table.notes.arn]
+              }
+            }
+            resource "aws_iam_role_policy" "lambda" {
+              policy = data.aws_iam_policy_document.lambda.json
+            }
+            """);
+
+        Assert.True(check.IsMet(resources));
+    }
+
+    [Fact]
+    public void IsMet_PolicyDocumentNotUsedByThePolicy_DoesNotCount()
+    {
+        var check = Assert.Single(Load(TablePolicyPointer));
+        var resources = HclReader.Read("""
+            resource "aws_dynamodb_table" "notes" {
+              name = "notes"
+            }
+            data "aws_iam_policy_document" "unused" {
+              statement {
+                resources = [aws_dynamodb_table.notes.arn]
+              }
+            }
+            data "aws_iam_policy_document" "lambda" {
+              statement {
+                resources = ["*"]
+              }
+            }
+            resource "aws_iam_role_policy" "lambda" {
+              policy = data.aws_iam_policy_document.lambda.json
+            }
+            """);
+
+        Assert.False(check.IsMet(resources));
+    }
+
+    [Fact]
+    public void IsMet_PolicyNamingTwoTables_ReachesTheSecondOne()
+    {
+        var check = Assert.Single(Load("""[{ "pointsAt": { "from": "aws_iam_role_policy", "via": "policy", "to": "aws_dynamodb_table", "toAttr": { "name": "orders" } } }]"""));
+        var resources = HclReader.Read("""
+            resource "aws_dynamodb_table" "notes" {
+              name = "notes"
+            }
+            resource "aws_dynamodb_table" "orders" {
+              name = "orders"
+            }
+            resource "aws_iam_role_policy" "lambda" {
+              policy = jsonencode({ Statement = [{ Resource = [aws_dynamodb_table.notes.arn, aws_dynamodb_table.orders.arn] }] })
+            }
+            """);
+
+        Assert.True(check.IsMet(resources));
+    }
+
+    private const string TablePolicyPointer = """[{ "pointsAt": { "from": ["aws_iam_role_policy", "aws_iam_policy"], "via": "policy", "to": "aws_dynamodb_table" } }]""";
+
     private static IReadOnlyList<IntentCheck> Load(string expect)
     {
         var suite = BenchmarkSuite.Load($$"""
