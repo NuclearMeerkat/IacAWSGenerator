@@ -213,6 +213,27 @@ Infrastructure only (mean of C4, C5 and C6, leaving out handler code):
 5. **A reviewer would still ask every arm** for authentication on the API (78 runs), input
    validation (49), and queries instead of full-table scans (35). The prompts left these open, and no
    arm closed them on its own.
+6. **Gemini's low judge score comes mostly from the handler issue, not from its quality.**
+   The 9 Gemini runs that wrote real handlers compare closely with DeepSeek's 34:
+
+   | | Runs | C1 | C2 | C3 | C4 | C5 | Overall | Approve with changes |
+   |---|---|---|---|---|---|---|---|---|
+   | Gemini, real handler | 9 | **4.8** | 2.8 | 3.6 | 3.9 | **3.9** | 6.2 | 8 of 9 |
+   | DeepSeek, real handler | 34 | 4.4 | **3.4** | **3.8** | **4.1** | 3.7 | **6.9** | 34 of 34 |
+   | Gemini, stub | 27 | 2.6 | 1.0 | 2.3 | 3.6 | 2.6 | 3.1 | 0 of 27 |
+
+   With the scope misunderstanding removed, the judges would most likely rate Gemini and DeepSeek
+   about the same. Gemini is a little stronger on following the request and on design. DeepSeek
+   writes fuller handler code, with input parsing and error handling. This is an estimate, not a
+   measurement: 6 of those 9 Gemini runs are the easy `team-notes` task and none is `photo-app`, so
+   it may flatter Gemini somewhat. Only a rerun with a clarified prompt would settle it, and at about
+   $4 plus a new judge pass it was not done.
+
+   The difference was still useful. It is what exposed the conflict between the tasks, which describe
+   behaviour, and the prompts, which call the tool "not a programming tool". It also showed how each
+   model resolves such a conflict. DeepSeek follows the task the user wrote. Gemini follows the
+   system's framing literally, and more so as agents repeat it. The weak point it found is in our
+   prompts, not in either model. It is also a property the gates alone would never have revealed.
 
 Full tables, every judgment with evidence, and the judge's limits are in `judge/JUDGE-RESULTS.md`.
 The prompt and rubric are in `../judge-prompt.md`.
