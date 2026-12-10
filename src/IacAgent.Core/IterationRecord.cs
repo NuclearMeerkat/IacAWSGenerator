@@ -10,6 +10,7 @@ namespace IacAgent.Core;
 /// Why the developer's answer could not be used, including the start of its reply. Null when it
 /// could. Without it, an answer with no files JSON left only a count behind.
 /// </param>
+/// <param name="Results">This attempt's gate results. run.json keeps their blocking issues, with where and why.</param>
 /// <remarks>
 /// The tool counts are recorded because tool support varies by model and provider, and a model that
 /// quietly ignores the tools it was offered is indistinguishable from a worse architecture unless
@@ -23,4 +24,5 @@ public sealed record IterationRecord(
     IReadOnlyDictionary<string, int>? ToolCalls = null,
     long ToolMs = 0,
     IReadOnlyList<ToolCallRecord>? ToolLog = null,
-    string? DeveloperFailure = null);
+    string? DeveloperFailure = null,
+    IReadOnlyList<GateResult>? Results = null);

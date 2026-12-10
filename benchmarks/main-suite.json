@@ -1,0 +1,276 @@
+{
+  "name": "main",
+  "repeat": 3,
+  "arms": [
+    {
+      "name": "solo",
+      "profile": "solo",
+      "ungated": true
+    },
+    {
+      "name": "trio",
+      "profile": "trio",
+      "ungated": true
+    },
+    {
+      "name": "full-notools",
+      "profile": "full"
+    },
+    {
+      "name": "full",
+      "profile": "full",
+      "tools": true
+    }
+  ],
+  "models": [
+    {
+      "strong": "openai/gpt-4.1-mini",
+      "cheap": "openai/gpt-4.1-mini"
+    },
+    {
+      "strong": "deepseek/deepseek-v4.1-flash-1017",
+      "cheap": "deepseek/deepseek-v4.1-flash-1017"
+    }
+  ],
+  "temperatures": [
+    0.5
+  ],
+  "security": [
+    "baseline"
+  ],
+  "runTimeoutMinutes": 25,
+  "tasks": [
+    {
+      "id": "team-notes",
+      "prompt": "For our team's internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda's logs for 7 days.",
+      "usage": "internal",
+      "budget": 5,
+      "expect": [
+        {
+          "types": [
+            "provider.aws"
+          ],
+          "attr": {
+            "region": "eu-central-1"
+          },
+          "weight": 1
+        },
+        {
+          "types": [
+            "aws_apigatewayv2_api"
+          ],
+          "attr": {
+            "protocol_type": "HTTP"
+          },
+          "weight": 2
+        },
+        {
+          "routes": [
+            "GET /health",
+            "POST /notes"
+          ],
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": "aws_apigatewayv2_integration",
+            "via": "integration_uri",
+            "to": "aws_lambda_function",
+            "toAttr": {
+              "runtime": "python3.12"
+            }
+          },
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_dynamodb_table"
+          ],
+          "attr": {
+            "name": "notes",
+            "hash_key": "noteId",
+            "billing_mode": "PAY_PER_REQUEST"
+          },
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": [
+              "aws_iam_role_policy",
+              "aws_iam_policy"
+            ],
+            "via": "policy",
+            "to": "aws_dynamodb_table"
+          },
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_cloudwatch_log_group"
+          ],
+          "attr": {
+            "retention_in_days": "7"
+          },
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "order-pipeline",
+      "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda's logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+      "usage": "small",
+      "budget": 20,
+      "expect": [
+        {
+          "types": [
+            "provider.aws"
+          ],
+          "attr": {
+            "region": "eu-central-1"
+          },
+          "weight": 1
+        },
+        {
+          "types": [
+            "aws_api_gateway_rest_api"
+          ],
+          "weight": 2
+        },
+        {
+          "routes": [
+            "POST /orders",
+            "GET /orders/{id}"
+          ],
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": "aws_api_gateway_integration",
+            "via": "uri",
+            "to": "aws_lambda_function",
+            "toAttr": {
+              "runtime": "python3.12"
+            }
+          },
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_lambda_function"
+          ],
+          "min": 3,
+          "attr": {
+            "runtime": "python3.12"
+          },
+          "weight": 2
+        },
+        {
+          "link": "post-to-queue",
+          "weight": 2
+        },
+        {
+          "link": "queue-to-consumer",
+          "weight": 3
+        },
+        {
+          "pointsAt": {
+            "from": [
+              "aws_sqs_queue",
+              "aws_sqs_queue_redrive_policy"
+            ],
+            "via": "redrive_policy",
+            "to": "aws_sqs_queue",
+            "toAttr": {
+              "name": "orders-dlq"
+            }
+          },
+          "weight": 3
+        },
+        {
+          "types": [
+            "aws_dynamodb_table"
+          ],
+          "attr": {
+            "name": "orders",
+            "hash_key": "orderId",
+            "billing_mode": "PAY_PER_REQUEST"
+          },
+          "weight": 3
+        },
+        {
+          "link": "receipt",
+          "weight": 2
+        },
+        {
+          "pointsAt": {
+            "from": "aws_lambda_function",
+            "via": "role",
+            "to": "aws_iam_role",
+            "min": 3
+          },
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_cloudwatch_log_group"
+          ],
+          "min": 3,
+          "attr": {
+            "retention_in_days": "14"
+          },
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "photo-app",
+      "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+      "usage": "small",
+      "budget": 30,
+      "expect": [
+        {
+          "types": [
+            "aws_s3_bucket"
+          ],
+          "weight": 3
+        },
+        {
+          "types": [
+            "aws_api_gateway_rest_api",
+            "aws_apigatewayv2_api"
+          ],
+          "weight": 3
+        },
+        {
+          "types": [
+            "aws_lambda_function",
+            "aws_ecs_service"
+          ],
+          "weight": 2
+        },
+        {
+          "types": [
+            "aws_dynamodb_table",
+            "aws_db_instance",
+            "aws_rds_cluster"
+          ],
+          "weight": 2
+        },
+        {
+          "pointsAt": {
+            "from": [
+              "aws_api_gateway_integration",
+              "aws_apigatewayv2_integration"
+            ],
+            "via": [
+              "uri",
+              "integration_uri"
+            ],
+            "to": "aws_lambda_function"
+          },
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

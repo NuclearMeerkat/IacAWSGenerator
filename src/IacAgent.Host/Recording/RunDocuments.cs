@@ -61,6 +61,27 @@ internal sealed class RunIterationDocument
     /// <summary>Why the developer's answer could not be used, with the start of its reply. Absent when it could.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DeveloperFailure { get; init; }
+
+    /// <summary>
+    /// The blocking issues this attempt left. Absent when there were none. Counts alone could not
+    /// say whether a failed attempt was a missing archive, a wrong argument, or an open port.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RunIssueDocument>? Blocking { get; init; }
+}
+
+internal sealed class RunIssueDocument
+{
+    public required string Gate { get; init; }
+
+    public required string File { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Line { get; init; }
+
+    public required string Rule { get; init; }
+
+    public required string Message { get; init; }
 }
 
 internal sealed class RunToolCallDocument

@@ -55,6 +55,33 @@ public sealed class RunRecorderToolLogTests : IDisposable
 
         Assert.False(iteration.TryGetProperty("toolLog", out _));
         Assert.False(iteration.TryGetProperty("developerFailure", out _));
+        Assert.False(iteration.TryGetProperty("blocking", out _));
+    }
+
+    /// <summary>Counts alone could not say why an attempt failed; the blocking issues can, advisory ones are left out.</summary>
+    [Fact]
+    public async Task WriteAsync_FailedAttempt_RecordsItsBlockingIssuesOnlyAndRedacted()
+    {
+        var recorder = Recorder();
+        GateResult[] results =
+        [
+            new(KnownGates.Validate, false, [new GateIssue("main.tf", 12, "Unsupported argument", "error", "key " + Secret)]),
+            new(KnownGates.Checkov, true, [new GateIssue("main.tf", 3, "CKV_AWS_117", "", "Lambda not in a VPC", IsBlocking: false)]),
+        ];
+        recorder.RecordIteration(new IterationRecord(
+            1,
+            [new GateSummary(KnownGates.Validate, false, 1, 1), new GateSummary(KnownGates.Checkov, true, 1, 0)],
+            new TokenCount(10, 5),
+            Results: results));
+
+        var iteration = await IterationAsync(recorder);
+
+        var issue = Assert.Single(iteration.GetProperty("blocking").EnumerateArray());
+        Assert.Equal("validate", issue.GetProperty("gate").GetString());
+        Assert.Equal("main.tf", issue.GetProperty("file").GetString());
+        Assert.Equal(12, issue.GetProperty("line").GetInt32());
+        Assert.Equal("Unsupported argument", issue.GetProperty("rule").GetString());
+        Assert.DoesNotContain(Secret, issue.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     private RunRecorder Recorder()

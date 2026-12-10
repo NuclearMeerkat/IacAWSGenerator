@@ -91,6 +91,7 @@ public sealed class RunRecorder : IRunRecorder
             ToolMs = record.ToolMs,
             ToolLog = ToolLog(record.ToolLog),
             DeveloperFailure = record.DeveloperFailure is null ? null : _redactor.Redact(record.DeveloperFailure),
+            Blocking = Blocking(record.Results),
         });
         _costUsd = SumCost(_costUsd, record.Tokens.CostUsd);
     }
@@ -107,6 +108,30 @@ public sealed class RunRecorder : IRunRecorder
                 Answer = _redactor.Redact(call.Answer),
                 Ran = call.Ran,
             }).ToList();
+    }
+
+    /// <summary>The longest message kept per issue: a Terraform diagnostic fits, a stack dump does not.</summary>
+    private const int IssueMessageLength = 300;
+
+    /// <summary>Redacted, because a diagnostic can quote a line of configuration.</summary>
+    private List<RunIssueDocument>? Blocking(IReadOnlyList<GateResult>? results)
+    {
+        var issues = (results ?? [])
+            .SelectMany(result => result.Issues.Where(issue => issue.IsBlocking).Select(issue => new RunIssueDocument
+            {
+                Gate = result.GateName,
+                File = issue.File,
+                Line = issue.Line,
+                Rule = issue.RuleId,
+                Message = Shorten(_redactor.Redact(issue.Message)),
+            }))
+            .ToList();
+        return issues.Count == 0 ? null : issues;
+    }
+
+    private static string Shorten(string message)
+    {
+        return message.Length <= IssueMessageLength ? message : message[..IssueMessageLength] + "…";
     }
 
     /// <summary>Adds tokens from a call that happened after the iteration was recorded.</summary>
@@ -144,6 +169,7 @@ public sealed class RunRecorder : IRunRecorder
             ToolMs = last.ToolMs,
             ToolLog = last.ToolLog,
             DeveloperFailure = last.DeveloperFailure,
+            Blocking = last.Blocking,
         };
     }
 

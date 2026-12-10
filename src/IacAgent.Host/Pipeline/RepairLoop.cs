@@ -239,7 +239,8 @@ internal sealed class RepairLoop(
             tools?.Calls,
             tools?.ElapsedMs ?? 0,
             tools?.Log.ToList(),
-            failure));
+            failure,
+            state.IterationResults));
     }
 
     /// <summary>
