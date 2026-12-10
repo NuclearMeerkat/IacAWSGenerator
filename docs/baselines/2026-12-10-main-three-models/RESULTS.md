@@ -131,7 +131,91 @@ per valid result.
 the scorer followed references through `data` blocks. The misses that remain are spread across
 checks; the largest group (3 `photo-app` runs with no API integration found pointing at a Lambda)
 has not yet been checked for being a real miss or another scorer gap. Intent checks only the
-configuration: at least one Gemini handler was a stub that returns `OK`, which no check reads.
+configuration: at least one Gemini handler was a stub that returns `OK`, which no check reads. The
+judge review below found how widespread that is.
+
+---
+
+## Additional testing: blind LLM-as-a-judge review
+
+The numbers above measure what tools can check: validity, security findings, intent checks, cost.
+They cannot tell whether the Lambda code works, whether the system would work end to end, or whether
+a design choice is sensible. To cover that, every run was also reviewed by an LLM judge acting as a
+senior AWS engineer reviewing a pull request.
+
+**Method.**
+
+- The judge was Claude, from a different model family than the three generators. It ran in a
+  separate Claude Code session with one fresh sub-agent per run.
+- The judge saw only the task prompt and the generated files, under anonymous ids R001–R108, in
+  shuffled order. It never saw the model, the arm, `run.json`, `review.md` or another run.
+- Each run got six 1–5 scores, an overall 1–10 score and a verdict, with quoted evidence for every
+  score:
+
+  | Criterion | What it judges |
+  |---|---|
+  | C1 | Requirement fidelity |
+  | C2 | Handler code |
+  | C3 | Would it apply and work end to end |
+  | C4 | Security judgement |
+  | C5 | Design judgement |
+  | C6 | Maintainability |
+
+- Extra resources were not treated as a fault in themselves. C5 credits additions that improve
+  security, reliability or future growth, and the judge marked each extra as justified or not.
+
+**Validation.** No human expert scored the runs. The judge was checked three ways instead:
+
+- **Planted defects.** Eight controls were mixed in, each a good run with one known flaw that still
+  passes `terraform validate`: an unused NAT gateway, a missing API Gateway invoke permission, a
+  stub handler, or `dynamodb:*` on `*`. The judge named the flaw as a top issue in **8 of 8**.
+- **Repeats.** 12 runs were judged twice. The verdict matched in **12 of 12**, and every score was
+  within 1 point.
+- **Known facts.** Runs that fail the gates score C3 1.3 against 2.9 for valid runs. Runs that miss
+  an intent check score C1 2.6 against 3.6.
+
+**Results.**
+
+| Model | Valid (gates) | Judge overall (of 10) | Approve with changes / reject | Stub or broken handler |
+|---|---|---|---|---|
+| gpt-4.1-mini | 15/36 | 3.1 | 3 / 33 | 29 runs (10 of them gate-valid) |
+| DeepSeek | 33/36 | **6.6** | 34 / 2 | 2 runs |
+| Gemini 3.1 Pro | **36/36** | 3.9 | 8 / 28 | 27 runs (all gate-valid) |
+
+No run got a plain "approve".
+
+Infrastructure only (mean of C4, C5 and C6, leaving out handler code):
+
+| Arm | Score (of 5) |
+|---|---|
+| solo | 3.11 |
+| trio | 3.30 |
+| full-notools | **3.40** |
+| full | 3.23 |
+
+`full-notools` is the best arm for every model.
+
+**What it adds to the reading above.**
+
+1. **Passing every gate is not the same as working.** Gemini, the best model on the gates, ships a
+   handler that returns `OK` and does nothing in 27 of 36 runs, so the judge rejects most of them.
+   DeepSeek writes real handlers and is the judge's clear first. The gates and intent checks cannot
+   see this, because the infrastructure around a stub is correct.
+2. **Part of that is the tool's own scope.** The orchestrator prompt calls the tool "not a
+   programming tool" and asks for handler code to be kept small. Gemini followed that literally, and
+   more so as agents were added: stubs in 6 of 9 solo runs and 9 of 9 full runs. Whether handler
+   code is in scope is a design decision, not only a model weakness.
+3. **On the infrastructure itself, the arms are close.** The gated multi-agent arm without tools is
+   modestly best, and tools add nothing. This matches reading 4 above.
+4. **Extra resources were not a problem.** There were about 3 per run in every arm, and 88% were
+   judged justified (log retention, tags, scoped permissions). The multi-agent arms do not over-build
+   compared with solo.
+5. **A reviewer would still ask every arm** for authentication on the API (78 runs), input
+   validation (49), and queries instead of full-table scans (35). The prompts left these open, and no
+   arm closed them on its own.
+
+Full tables, every judgment with evidence, and the judge's limits are in `judge/JUDGE-RESULTS.md`.
+The prompt and rubric are in `../judge-prompt.md`.
 
 ## Limits
 
