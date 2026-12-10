@@ -1,0 +1,26 @@
+{"run":"R041",
+"C1":{"score":3,"evidence":"task.md asks for a photo upload/browse/like backend. main.tf has S3 bucket (L19), DynamoDB table (L31), Cognito user pool (L48), three Lambdas (L116,L134,L152) and REST API routes /upload POST, /browse GET, /like POST (L172-239). The service choice fits, but the API is never deployed: absent: aws_api_gateway_deployment / aws_api_gateway_stage. There is also no Cognito user pool client (absent: aws_cognito_user_pool_client), so the mobile app cannot authenticate. Without these the core function cannot be reached. I chose 3 because the resource skeleton is correct, not 2."},
+"C2":{"score":1,"evidence":"Every handler is a one-line stub: main.tf L111/L129/L147 \"def handler(event, context): return {'statusCode': 200}\". None of them parses input, writes to S3, presigns URLs, queries DynamoDB or records likes. absent: Lambda environment blocks passing the bucket/table names."},
+"C3":{"score":2,"evidence":"Apply would probably succeed. archive_file builds the zips inline (L107-150), and Lambda permissions exist (L241-263). But there is no aws_api_gateway_deployment or stage, so the API has no invoke URL. No user pool client exists, so tokens cannot be obtained. The handlers are stubs. So no flow works end to end. The archive provider is used but not declared in required_providers (minor). python3.9 is near or past deprecation for new functions. I scored 2 rather than 3 because every flow is broken, not just one."},
+"C4":{"score":3,"evidence":"Good points: S3 public access block (L23-29); Cognito authorizer on all methods (L182, L205, L228); IAM scoped to the bucket and table ARNs (L74-88). Looseness: logs resource is arn:aws:logs:*:*:* (L97); one shared role across all three functions grants Scan/PutObject to all of them (L62-105); Lambda permission source_arn uses /*/* (L246). Encryption uses defaults only (no explicit SSE, no DynamoDB PITR). No secrets in code."},
+"C5":{"score":2,"evidence":"Essential pieces are missing: the API deployment/stage, the Cognito app client, presigned-URL or upload-size design (API Gateway limits payloads to 10MB), outputs for the API URL, user pool ID and bucket, CORS, and env vars. Nothing extraneous was added. This is under-built more than over-built, with more than one essential piece missing, hence 2."},
+"C6":{"score":2,"evidence":"There is a single flat main.tf with no variables or outputs (absent: variable/output blocks). Names are hardcoded (\"photo-app-data\" L32, \"photo-app-lambda-role\" L63). The three Lambda/archive blocks are copy-pasted (L107-159) and could use for_each. default_tags Project (L12-16) is good. The stub handler code is embedded inline. A reviewer would not merge as is."},
+"overall":3,
+"verdict":"reject",
+"top_issues":[
+"The API Gateway has no deployment or stage, so the API is never reachable.",
+"All three Lambda handlers are stubs returning 200, with no S3/DynamoDB logic and no env vars, so upload, browse and like do nothing.",
+"There is no Cognito user pool client and no outputs (API URL, pool ID, client ID), so the mobile app cannot authenticate or connect."
+],
+"extras":[
+{"what":"Cognito user pool with COGNITO_USER_POOLS authorizer on all routes","justified":true,"why":"Users uploading and liking need identity; this is a sensible addition, though it is incomplete without an app client."},
+{"what":"S3 public access block","justified":true,"why":"It keeps user photos private by default at no cost."},
+{"what":"Provider default_tags Project=PhotoApp","justified":true,"why":"Cheap cost allocation and operability."}
+],
+"human_only":[
+"Uploading photos through API Gateway/Lambda hits the 10MB payload limit and base64 overhead; presigned S3 URLs would be the expected design, and this code does not address it.",
+"Browsing all photos with no CDN (CloudFront) or presigned GET means clients have no way to actually view images from a private bucket.",
+"Like semantics (one like per user per photo, counters) are not modelled; the PK/SK table is generic with no documented access patterns.",
+"The single shared IAM role lets the browse function write to S3 and the upload function scan the table; per-function roles would follow least privilege.",
+"The python3.9 runtime is at or near end of support for new deployments."
+]}

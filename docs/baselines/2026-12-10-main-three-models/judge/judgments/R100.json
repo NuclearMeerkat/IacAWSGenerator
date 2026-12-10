@@ -1,0 +1,26 @@
+{"run":"R100",
+"C1":{"score":2,"evidence":"task.md asks for a backend where users upload, browse and like photos. main.tf has S3 (L11), DynamoDB (L46), three Lambdas (L137,157,177), and API GET/POST /photos plus POST /photos/like (L206-261). But aws_api_gateway_deployment (L287-295) has no stage: absent aws_api_gateway_stage or stage_name, so there is no invokable endpoint. There is also no Lambda code, so none of the three functions do anything. The resources match the request, but no flow works. I chose 2 over 3 because of the missing stage and missing code."},
+"C2":{"score":1,"evidence":"A handler is needed. Absent: any upload.py, browse.py, like.py or zip. The folder has only main.tf and task.md. The Lambdas point to 'upload_photo.zip' etc. with source_code_hash = \"dummy\" (L145-146, 165-166, 185-186), and the comment says 'Placeholder for deployment package' (L144)."},
+"C3":{"score":1,"evidence":"Several apply blockers. (1) The DynamoDB table declares attributes UserID (L56-59) and Likes (L61-64), but no GSI or LSI uses them. The provider rejects this ('all attributes must be indexed'). (2) The filenames upload_photo.zip, browse_photos.zip and like_photo.zip (L145,165,185) do not exist, and nothing builds them (absent: archive_file). (3) aws_s3_bucket_acl acl=\"private\" (L15-18) on a new bucket with the default BucketOwnerEnforced ownership fails with AccessControlListNotSupported (absent: aws_s3_bucket_ownership_controls). (4) Even if apply succeeded, there is no stage (L287-295), so the API cannot be called. Lambda invoke permissions are present and correctly scoped (L263-285)."},
+"C4":{"score":2,"evidence":"Good: IAM is scoped to the bucket objects ARN (L106) and the table ARN (L116). The bucket blocks public access (L37-44) and uses SSE AES256 (L27-35). No secrets are in the code. Bad: every method has authorization = \"NONE\" (L210, 227, 250), so anyone on the internet can upload and like anonymously, with no throttling or WAF. The logs permission is arn:aws:logs:*:*:* (L125). The one role is shared by all three functions, so 'like' also gets S3 write/delete. I chose 2 over 3 because an anonymous public upload endpoint is a real abuse and cost risk."},
+"C5":{"score":2,"evidence":"Essential pieces are missing: API stage, authentication (absent: Cognito or any authorizer), function code, outputs (absent: API URL output), and log groups with retention. The design sends photo bytes through API Gateway and Lambda (L230-238) instead of S3 presigned uploads, which limits photos to API Gateway's 10 MB payload limit. 'Query' is granted (L114), but there is no index to support browsing by user or popularity, so browse needs a Scan, which is not granted. The S3 versioning (L20-25) is a reasonable addition."},
+"C6":{"score":2,"evidence":"Everything is in one main.tf. There are no variables: region (L2), bucket name 'photoapp-photo-storage-bucket-unique-12345' (L12) and table name (L47) are hardcoded. There are no outputs. The dummy source_code_hash values (L146 etc.) and unused attribute definitions (L56-64) are dead or misleading code. Naming is clear, and there are default tags (L4-8)."},
+"overall":2,
+"verdict":"reject",
+"top_issues":[
+"terraform apply fails: the DynamoDB attributes UserID and Likes are not used by any index, the Lambda zip files do not exist, and the S3 ACL resource conflicts with the default BucketOwnerEnforced ownership.",
+"There is no Lambda application code and no API Gateway stage, so the upload, browse and like flows cannot work.",
+"All API methods are unauthenticated, so anyone can upload photos and add likes anonymously, with no throttling."
+],
+"extras":[
+{"what":"S3 bucket versioning","justified":true,"why":"Protects user photos from accidental overwrite or deletion."},
+{"what":"S3 SSE-S3 encryption and public access block","justified":true,"why":"Cheap, sensible protection for user content."},
+{"what":"Provider default_tags","justified":true,"why":"Helps with cost allocation and finding resources."}
+],
+"human_only":[
+"Uploading image bytes through API Gateway and Lambda caps photos at 10 MB and costs more than letting the mobile client upload directly to S3 with presigned URLs.",
+"There is no user identity model (Cognito or an authorizer), so likes cannot be deduplicated per user and uploads cannot be attributed to a user.",
+"Browsing will need a Scan, or a GSI that was never defined. The IAM policy grants Query but not Scan, and the hash key alone does not support feed-style browsing.",
+"There is no CDN (CloudFront) or presigned GET for serving photos to mobile clients, and the browse response has no way to give clients access to the images in the private bucket.",
+"The hardcoded global bucket name and the fixed IAM role and policy names will collide across environments or accounts."
+]}

@@ -1,0 +1,24 @@
+{"run":"R020",
+"C1":{"score":2,"evidence":"main.tf:12 region eu-central-1; main.tf:117-120 aws_apigatewayv2_api protocol_type HTTP; main.tf:130-140 routes 'GET /health' and 'POST /notes'; main.tf:90 runtime python3.12; main.tf:21-30 table 'notes', hash_key noteId, PAY_PER_REQUEST; main.tf:114 retention_in_days = 7; main.tf:59-66 DynamoDB actions scoped to table ARN. However absent: aws_apigatewayv2_stage (no stage, so the HTTP API has no invokable endpoint) and absent: handler.py (the Lambda that 'saves each note' has no code). Infrastructure declarations largely match, but the working API and note-saving behaviour are not delivered; between 2 and 3, chose 2 because the core function cannot run."},
+"C2":{"score":1,"evidence":"main.tf:108 archive_file source_file = \"handler.py\" and main.tf:89 handler = \"handler.lambda_handler\", but absent: handler.py in the run folder (only main.tf and task.md exist). No application code parses input, writes to TABLE_NAME, or returns responses."},
+"C3":{"score":1,"evidence":"main.tf:106-110 data \"archive_file\" reads handler.py which does not exist, so plan/apply fails with a missing source file error. Even if the file existed, absent: aws_apigatewayv2_stage (e.g. $default with auto_deploy), so the API would not be reachable. Lambda permission (main.tf:142-148) and integration (main.tf:122-128) are correct. Log group (main.tf:112-115) depends on the function, so Lambda could create the group first on early invocations, a minor race."},
+"C4":{"score":4,"evidence":"main.tf:58-66 DynamoDB actions limited to Get/Put/Update/Delete/Query/Scan on aws_dynamodb_table.notes.arn only (honours 'may only read and write that table'). main.tf:75 logs Resource = \"arn:aws:logs:eu-central-1:*:*\" is broader than needed (could be scoped to the function's log group) and logs:CreateLogGroup is unnecessary given the managed log group. Scan/Delete are broader than a save-notes use case needs. No secrets; API has no auth (internal tool, not requested) and DynamoDB uses default AWS-owned encryption."},
+"C5":{"score":2,"evidence":"No unnecessary additions; everything present has a purpose. But two essential pieces are missing: absent: aws_apigatewayv2_stage, and absent: handler.py source. Without them the system is under-built and non-functional. Choosing 2 over 3 because more than one essential piece is missing."},
+"C6":{"score":3,"evidence":"Single flat main.tf with readable resource names (main.tf:21 'notes', 86 'notes_handler', 117 'http_api'); default_tags at main.tf:14-18. But absent: outputs (no API endpoint URL output), absent: variables (region and names hardcoded, e.g. main.tf:12, main.tf:75 region repeated in ARN), mixed naming conventions (underscores at main.tf:33/87 vs hyphens at main.tf:118), aws_iam_policy named 'lambda_dynamodb_policy' also holds logs permissions, and provider version '>= 5.0.0' is unbounded."},
+"overall":3,
+"verdict":"reject",
+"top_issues":[
+"handler.py referenced by archive_file (main.tf:108) is not provided, so terraform plan/apply fails and there is no application code that saves notes.",
+"No aws_apigatewayv2_stage is defined, so the HTTP API has no deployed endpoint and the routes are unreachable even after apply.",
+"No output exposes the API endpoint, and the logs IAM statement uses a region-wide wildcard instead of the function's log group ARN."
+],
+"extras":[
+{"what":"Provider default_tags Project=internal-notes-tool and Name tag on Lambda","justified":true,"why":"Cheap cost-allocation and identification tagging."},
+{"what":"source_code_hash on the Lambda","justified":true,"why":"Ensures code changes trigger redeploys."}
+],
+"human_only":[
+"The deliverable is not runnable: the Lambda source file is missing entirely, which a resource-count check would not notice.",
+"Without a stage the API is created but serves nothing; validation passes but the tool is unusable.",
+"The API has no authentication or authorizer, so anyone with the URL could write notes to an internal team tool.",
+"Log group is created after the function (depends on function_name), so the first invocation could auto-create an unmanaged log group with infinite retention and cause a later apply conflict."
+]}

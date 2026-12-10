@@ -1,0 +1,25 @@
+{"run":"R043",
+"C1":{"score":3,"evidence":"main.tf:11 region eu-central-1; main.tf:129-131 aws_apigatewayv2_api protocol_type HTTP; main.tf:147 'GET /health', main.tf:153 'POST /notes'; main.tf:105 python3.12, one function for both routes; main.tf:27-29 table 'notes', PAY_PER_REQUEST, hash_key noteId; main.tf:43 retention_in_days = 7; main.tf:88 IAM scoped to the table ARN. But absent: any aws_apigatewayv2_stage (no $default stage with auto_deploy), so the HTTP API is never deployed and the routes are not reachable. All the named settings are correct, but the API cannot actually serve the routes, so I picked 3 over 4."},
+"C2":{"score":4,"evidence":"handler.py:13-17 routes on requestContext.http.method/rawPath (payload v2.0); handler.py:21-22 handles base64 bodies; handler.py:25 parse_float=Decimal avoids the DynamoDB float error; handler.py:9 table comes from env TABLE_NAME; handler.py:32-36 generates a uuid noteId, put_item, returns 201; handler.py:38 returns 404 otherwise. Gaps: invalid JSON is silently saved as {content: raw} instead of returning 400; an empty body stores a note with only noteId; there is no validation of required fields; DynamoDB errors are not caught, so they surface as a raw 500."},
+"C3":{"score":2,"evidence":"Apply would succeed: archive_file data source at main.tf:20-24 builds the zip; the lambda_permission at main.tf:157-163 has source_arn execution_arn/*/*; the integration uses payload_format_version 2.0 (main.tf:142); the log group is created before the function (main.tf:123-126). However, absent: an aws_apigatewayv2_stage resource. Without a stage (e.g. $default with auto_deploy = true) the HTTP API has no deployment and no invoke URL, so both GET /health and POST /notes are unreachable. Both flows are broken, not one, so the score is below 3. Minor: the archive provider is used but not declared in required_providers (Terraform installs it implicitly)."},
+"C4":{"score":4,"evidence":"main.tf:88 DynamoDB actions scoped to aws_dynamodb_table.notes.arn only; main.tf:96 logs actions scoped to the specific log group ARN:*; main.tf:162 invoke permission scoped to this API's execution_arn; there are no secrets in code. Looseness: main.tf:81-86 grants UpdateItem, DeleteItem, Query and Scan, but the handler only uses PutItem. 'Read and write' permits this, but it is broader than needed. Absent: a customer-managed KMS key or point-in-time recovery (default SSE applies). The API has no auth (it is internal but publicly reachable once a stage exists), which is a common default for this kind of task."},
+"C5":{"score":3,"evidence":"The parts present are lean and purposeful: an explicit log group for retention, default_tags (main.tf:13-17), and a 10s timeout (main.tf:111). One essential piece is missing: the API stage (absent: aws_apigatewayv2_stage), without which the API does nothing. Also absent: an output for the API endpoint URL, which is needed to use the tool."},
+"C6":{"score":4,"evidence":"There is consistent naming (notes-handler, notes-lambda-role, notes-http-api); default_tags plus Name tags are on each resource; the single file is readable, with no dead code. Absent: any variables (region and names are hardcoded) and any outputs (no api_endpoint). The provider constraint '>= 5.0.0' is unbounded above. This needs small cleanup, not a rework."},
+"overall":5,
+"verdict":"approve-with-changes",
+"top_issues":[
+"There is no aws_apigatewayv2_stage (e.g. $default with auto_deploy = true), so the HTTP API is never deployed and neither route can be called.",
+"There is no output for the API endpoint, so users of the stack have no way to find the URL.",
+"The Lambda IAM policy grants Scan, Query, UpdateItem and DeleteItem although the handler only needs PutItem; invalid or empty request bodies are stored instead of being rejected with 400."
+],
+"extras":[
+{"what":"Explicit aws_cloudwatch_log_group with depends_on from the Lambda","justified":true,"why":"Required to enforce the 7-day retention, and it ensures Lambda does not auto-create an unmanaged group."},
+{"what":"Provider default_tags Project=internal-notes and Name tags","justified":true,"why":"Cheap cost allocation and operability."},
+{"what":"Handler 404 fallback and base64 body decoding","justified":true,"why":"Robust handling of HTTP API v2 events."}
+],
+"human_only":[
+"The missing API stage means the deployed system is unreachable even though validation and Checkov would pass; only an end-to-end call would reveal this.",
+"The API has no authentication for an internal team tool; anyone with the URL could write notes once a stage exists.",
+"Invalid JSON is silently stored as {content: raw}, and arbitrary client-supplied attributes are written to the table without schema validation.",
+"The hardcoded global resource names (notes table, notes-handler, notes-lambda-role) will collide if a second environment is deployed in the same account."
+]}

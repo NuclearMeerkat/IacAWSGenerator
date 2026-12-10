@@ -1,0 +1,25 @@
+{"run":"R115",
+"C1":{"score":3,"evidence":"main.tf:17 region eu-central-1; main.tf:145 protocol_type HTTP; routes main.tf:161 'GET /health' and main.tf:167 'POST /notes'; single Lambda main.tf:120 runtime python3.12; table main.tf:33-35 name notes, PAY_PER_REQUEST, hash_key noteId; main.tf:110 retention_in_days = 7. However the stated requirement 'The Lambda may only read and write that table' is violated: main.tf:77 actions = [\"dynamodb:*\"] and main.tf:79 resources = [\"*\"]. Core function met, one explicit requirement wrong."},
+"C2":{"score":4,"evidence":"handler.py:9 reads table from NOTES_TABLE env var; handler.py:21-24 routes on routeKey (payload v2.0, matches main.tf:156); handler.py:27-35 handles base64 body, invalid JSON and non-object bodies with 400; handler.py:37-43 writes noteId/text/createdAt and returns 201; handler.py:45 404 fallback. Gaps: no try/except around put_item (handler.py:42) so DynamoDB errors surface as generic 500/502; 'text' is not validated (defaults to empty string, handler.py:39)."},
+"C3":{"score":5,"evidence":"archive_file builds handler.zip (main.tf:26-30) and is referenced with source_code_hash (main.tf:122-123); integration AWS_PROXY with invoke_arn (main.tf:152-157); $default stage auto_deploy (main.tf:171-175); lambda permissions with source_arn matching '*/GET/health' and '*/POST/notes' (main.tf:186, 194); log group created before function with logs permissions (main.tf:89-115, 132-136). Only concern is the fixed table name 'notes' possibly colliding with an existing table in the account, which is what the task requires. Would deploy and work."},
+"C4":{"score":2,"evidence":"main.tf:77-79 grants dynamodb:* on resources \"*\": the function could delete or read any table in the account, the opposite of least privilege and of the explicit task constraint. Positives: logs policy scoped to the log group ARN (main.tf:98); no secrets in code; DynamoDB default encryption at rest. API has no authorizer (absent: authorization_type / authorizer on routes) though it is an internal tool. Choosing 2 rather than 3 because the wildcard is account-wide and includes destructive actions."},
+"C5":{"score":4,"evidence":"PITR (main.tf:42-44) is a cheap reliability addition for a notes store; explicit log group with retention and depends_on ordering is good. Missing: no output of the API endpoint URL (absent: output blocks), and no access control on the API for an internal tool. Nothing superfluous."},
+"C6":{"score":3,"evidence":"Clear consistent naming (internal-notes-*), default_tags Project plus Name tags (main.tf:19-23 etc.), readable single file. But the policy named 'lambda_notes_table' / 'internal-notes-table-access' (main.tf:73, 84) does not actually reference the table, which is misleading; no variables or outputs (absent: variable/output blocks); handler.zip written into module dir without mention of .gitignore. Would need cleanup before merge."},
+"overall":6,
+"verdict":"approve-with-changes",
+"top_issues":[
+"IAM policy grants dynamodb:* on all resources (main.tf:77-79), violating the task's 'only read and write that table' requirement; scope to PutItem/GetItem (etc.) on aws_dynamodb_table.notes.arn.",
+"No output exposes the API endpoint URL, so consumers must look it up manually.",
+"The HTTP API is publicly reachable with no authorizer for an internal tool, and put_item errors are not handled in the handler."
+],
+"extras":[
+{"what":"DynamoDB point-in-time recovery","justified":true,"why":"Cheap protection against accidental data loss for user notes."},
+{"what":"Default and Name tags on resources","justified":true,"why":"Improves cost allocation and operability at no cost."},
+{"what":"Lambda timeout set to 10 seconds","justified":true,"why":"Gives headroom over 3s default for DynamoDB cold-start calls."}
+],
+"human_only":[
+"The policy named as table access is actually account-wide DynamoDB admin; a scanner may flag the wildcard but a reviewer sees it contradicts an explicit requirement and the misleading name.",
+"An 'internal' notes API is exposed to the internet with no auth (IAM/JWT authorizer or network restriction) — a team decision about who can post notes.",
+"No input validation or size limit on note text; empty notes are accepted and stored.",
+"The hard-coded table name 'notes' is generic and may collide with an existing table in a shared account."
+]}

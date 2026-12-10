@@ -1,0 +1,26 @@
+{"run":"R054",
+"C1":{"score":3,"evidence":"Infrastructure matches most requirements: provider region eu-central-1 (main.tf:19); REST API aws_api_gateway_rest_api with POST /orders and GET /orders/{id} (main.tf:241-287); three python3.12 Lambdas (116,178,235); SQS 'orders' with redrive to 'orders-dlq' maxReceiveCount 3 (57-67); DynamoDB 'orders' hash key orderId PAY_PER_REQUEST (45-54); 14-day log groups (107-110,169-172,226-229); separate roles per Lambda; no VPC/NAT/KMS/CloudFront. Deviations: bucket named 'order-receipts-${random_id}' rather than 'order-receipts' (33), and the core behaviour (send to SQS, write order, store JSON receipt, read table) is not implemented because every handler is 'def handler(event, context):\\n    pass' (74,126,193). Chose 3 rather than higher because the described function exists only as wiring."},
+"C2":{"score":1,"evidence":"All three handlers are inline placeholders: main.tf:74, 126, 193 'content = \"def handler(event, context):\\n    pass\"'. No input parsing, no SQS send, no DynamoDB/S3 calls, no responses; absent: environment blocks passing queue URL/table/bucket names to any aws_lambda_function (112-119,174-181,231-238)."},
+"C3":{"score":2,"evidence":"Apply would likely succeed: archive_file data sources build zips (70-77 etc.), API Gateway invoke permissions exist (315-329), event source mapping exists (183-186), deployment triggers and stage present (289-312), IAM refs correct. But the system does not work end to end: create_order/get_order return None, so AWS_PROXY integrations return 502 to clients; process_order returns successfully without writing anything, so SQS messages are deleted and orders silently lost. No env vars to locate resources. Chose 2 over 3 because every flow, not just one, is broken."},
+"C4":{"score":4,"evidence":"Per-function roles scoped to specific ARNs: create_order sqs:SendMessage on queue ARN (94-96); process_order SQS consume actions on queue, dynamodb:PutItem on table, s3:PutObject on bucket/* (146-158); get_order dynamodb:GetItem only (213-215); logs scoped to own log group ':*' (99-101 etc.). S3 public access block all true (36-42). Looseness: API methods authorization = \"NONE\" (255,277) with no throttling/WAF on a public shop; lambda permission source_arn '/*/*' broad-ish; no explicit SSE/versioning or TLS-only bucket policy on receipts bucket (default SSE-S3 applies); no secrets in code."},
+"C5":{"score":3,"evidence":"Lean design with log groups precreated and retention set, DLQ present. Essential pieces missing: application code and environment configuration (absent: environment variables), Lambda timeout vs SQS visibility timeout not considered (defaults 3s/30s ok but implicit), no batch_size/function_response_types on ESM (183-186), no outputs such as the API invoke URL (absent: output blocks). Extras (random_id suffix, archive provider) have clear purpose."},
+"C6":{"score":3,"evidence":"Single readable main.tf with clear section comments and consistent naming; default_tags Project=OrderBackend (20-24). But no variables or outputs (absent: variable/output blocks), hardcoded names and region, provider versions unbounded '>= 5.0.0', placeholder handler code embedded inline as strings, zip outputs written into module dir. Needs cleanup before merge."},
+"overall":3,
+"verdict":"reject",
+"top_issues":[
+"All three Lambda handlers are 'pass' stubs, so no order is ever queued, stored, receipted or retrievable, and API calls return 502.",
+"The SQS consumer returns success without doing anything, so messages are deleted and orders silently lost rather than reaching the DLQ.",
+"No environment variables pass queue URL, table name or bucket name to the functions, and no outputs expose the API URL."
+],
+"extras":[
+{"what":"random_id suffix on S3 bucket name","justified":true,"why":"S3 names are globally unique; suffix avoids collision, though it deviates from the exact name requested."},
+{"what":"aws_s3_bucket_public_access_block on receipts bucket","justified":true,"why":"Implements the 'private bucket' requirement explicitly."},
+{"what":"default_tags Project=OrderBackend","justified":true,"why":"Cheap cost allocation and ownership tagging."}
+],
+"human_only":[
+"Handlers are placeholders; the deliverable provisions plumbing but no business logic, which validation and Checkov would not flag.",
+"Public web shop API has no authorization, throttling, usage plan or WAF, exposing it to abuse at 1M requests/month.",
+"Hardcoded global names (role names, 'orders' table/queue, function names) will collide if a second environment is deployed in the same account.",
+"No idempotency/conditional write strategy for duplicate SQS deliveries, and no CORS for a web shop frontend.",
+"No alarm on the DLQ, so failed orders would go unnoticed."
+]}

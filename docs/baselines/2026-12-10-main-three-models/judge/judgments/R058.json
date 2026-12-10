@@ -1,0 +1,26 @@
+{"run":"R058",
+"C1":{"score":2,"evidence":"The infrastructure matches task.md: main.tf:11 sets region eu-central-1; the REST API is aws_api_gateway_rest_api (254) with POST /orders (264) and GET /orders/{id} (280-291); SQS 'orders' has redrive maxReceiveCount=3 to 'orders-dlq' (49-60); DynamoDB 'orders' uses PAY_PER_REQUEST and hash key orderId (33-36); bucket 'order-receipts' has a public access block (20-30); there are three python3.12 Lambdas (217-245), one IAM role each (74-170), and 14-day log groups (201-214). No VPC, NAT, KMS or CloudFront. But none of the stated behaviour exists: every Lambda is 'def handler(event, context): pass' (177, 186, 195). Nothing sends to SQS, writes to DynamoDB, stores an S3 receipt or reads the table. Between 1 and 3 I chose 2: the resources are right but the core function is missing."},
+"C2":{"score":1,"evidence":"All three handlers are inline stubs, content = \"def handler(event, context): pass\" (main.tf:177, 186, 195). No input parsing, no use of resources, no responses, no error handling. The Lambdas have no environment block, so the code could not find the queue, table or bucket names anyway (217-245)."},
+"C3":{"score":2,"evidence":"The wiring is mostly correct: there are API Gateway invoke permissions (322-336), an SQS event source mapping (248-251), archive_file packaging (173-198), log groups created before the functions (depends_on 224/234/244), and a deployment depends_on the integrations plus a stage (302-319). But it does not work end to end: proxy integrations get None back from the stub, so API Gateway returns 502 on both routes, and the consumer 'succeeds' without persisting anything, so messages are silently dropped. Apply is also at risk: the S3 name 'order-receipts' (21) is globally unique and very likely already taken. The hashicorp/archive provider is not declared in required_providers (absent), though it would be inferred. The deployment has no triggers, so later API changes will not be redeployed."},
+"C4":{"score":4,"evidence":"Each role is scoped to specific ARNs: post has only sqs:SendMessage on the orders queue (86-88); process has Receive/Delete/GetQueueAttributes on the queue, dynamodb:PutItem on the table and s3:PutObject on bucket/* (115-130); get has only dynamodb:GetItem (156-158); logs are limited to each function's own log group (93-96, 135-138, 163-166). The bucket has a full public access block (24-30). SQS uses managed SSE (51, 56). Weaker points: the public API has no throttling, usage plan or request validation (264-291, 315-319); there is no bucket policy enforcing TLS; and S3/DynamoDB encryption relies on defaults (absent: explicit SSE config)."},
+"C5":{"score":3,"evidence":"Additions are sensible: DynamoDB point-in-time recovery (43-45), SQS SSE (51, 56) and the S3 public access block. Essential pieces are missing, though: real handler code, Lambda environment variables for the resource names (absent in 217-245), an alarm or monitoring on orders-dlq (absent), an output for the API invoke URL (absent), and any explicit choice of Lambda timeout or SQS visibility timeout or batch settings (248-251 uses defaults)."},
+"C6":{"score":3,"evidence":"The single file is readable, with section comments (19, 32, 48, 63, 172, 200, 216, 253, 321), consistent naming and default_tags Project (12-16). But there are no variables or outputs (absent), every name is hardcoded, the application code is a placeholder inlined as a string (177, 186, 195), and the zips are written into the module directory (175, 184, 193). It needs cleanup before merge."},
+"overall":3,
+"verdict":"reject",
+"top_issues":[
+"All three Lambda handlers are 'pass' stubs, so no order is queued, stored, receipted or read, and both API routes return 502.",
+"The Lambdas have no environment variables, so even real code would have no configured way to find the queue, table and bucket.",
+"The globally unique bucket name 'order-receipts' will very likely collide on apply, and there is no DLQ alarm or API URL output."
+],
+"extras":[
+{"what":"DynamoDB point-in-time recovery","justified":true,"why":"It cheaply protects order data from accidental writes or deletes."},
+{"what":"SQS managed server-side encryption on both queues","justified":true,"why":"Free encryption at rest for order payloads, and it does not violate the no-KMS-key constraint."},
+{"what":"default_tags Project=OrderBackend","justified":true,"why":"Helps with cost allocation and identifying the resources."}
+],
+"human_only":[
+"The handlers are placeholders, so the deliverable is infrastructure only; validation and Checkov would pass while the system does nothing.",
+"The consumer silently 'succeeds' on every message, so orders would be deleted from the queue without being persisted: data loss that only shows in production.",
+"The bucket name 'order-receipts' is almost certainly taken globally; the team needs a naming or suffix strategy that still meets the requirement.",
+"A public order API has no throttling, auth or request validation, which leaves it open to abuse or cost spikes.",
+"The API deployment has no redeploy triggers, so later route changes would not reach the prod stage."
+]}

@@ -108,3 +108,6 @@ Gateway invoke permission, a stub handler, or `dynamodb:*` on `*`. The judge is 
 The rubric does not treat extra resources as a fault in themselves; it asks whether each one has a
 clear benefit, so a planted addition with no possible use is the only over-building the check
 counts on.
+
+The judge's results are in `2026-12-10-main-three-models/judge/`: every judgment with its evidence,
+the repeats, `joined.csv` (scores next to gate results), and `JUDGE-RESULTS.md` with the reading.
