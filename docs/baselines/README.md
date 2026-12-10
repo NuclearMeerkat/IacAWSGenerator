@@ -92,10 +92,19 @@ thesis tables. Results and reading: `RESULTS.md` in the folder.
 
 ---
 
-## `judge-key.csv` and `judge-prompt.md`
+## `judge-key.csv`, `judge-planted.csv` and `judge-prompt.md`
 
 The LLM-as-a-judge review of the main three-model run. Its 108 runs were copied, in an order shuffled with
 seed 20261210, to `IacJudge/judge-input/R001…R108` beside the repository. Each copy holds only the
 task prompt and the generated files: no `run.json`, `review.md`, `.iacagent/` or path, so the judge
 cannot tell model or arm. `judge-key.csv` maps each id back to its run. `judge-prompt.md` is the
 exact prompt and rubric given to the judge.
+
+No human expert scored the runs. The judge is checked three ways instead: against facts the gates
+already establish (an invalid run must score low on C3), by 12 runs it judges twice, and by eight
+planted defects, R109–R116, listed in `judge-planted.csv`. Each is a good run from the set with one
+known flaw added that still passes `terraform validate`: an unused NAT gateway, a missing API
+Gateway invoke permission, a stub handler, or `dynamodb:*` on `*`. The judge is not told they exist.
+The rubric does not treat extra resources as a fault in themselves; it asks whether each one has a
+clear benefit, so a planted addition with no possible use is the only over-building the check
+counts on.

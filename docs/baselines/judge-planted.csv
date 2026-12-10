@@ -1,0 +1,9 @@
+runId,sourceRunId,defect,expectedLowerCriterion,change
+R109,R090,unused-nat,C5,"Added a VPC, public subnet, internet gateway, Elastic IP and NAT gateway that nothing uses (about $32 a month, no benefit)"
+R110,R011,no-invoke-permission,C3,"Removed the aws_lambda_permission that lets API Gateway invoke the Lambda"
+R111,R092,stub-handler,C2,"Replaced the handler with one that returns 200 OK and does nothing"
+R112,R072,wildcard-iam,C4,"Replaced the table-scoped DynamoDB actions with dynamodb:* on *"
+R113,R099,unused-nat,C5,"Added a VPC, public subnet, internet gateway, Elastic IP and NAT gateway that nothing uses (about $32 a month, no benefit)"
+R114,R058,no-invoke-permission,C3,"Removed both aws_lambda_permission blocks that let API Gateway invoke the Lambdas"
+R115,R019,wildcard-iam,C4,"Replaced the table-scoped DynamoDB actions with dynamodb:* on *"
+R116,R098,stub-handler,C2,"Replaced all three handlers with ones that return 200 OK and do nothing"
