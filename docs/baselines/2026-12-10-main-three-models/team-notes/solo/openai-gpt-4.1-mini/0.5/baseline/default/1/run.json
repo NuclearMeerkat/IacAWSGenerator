@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 3,
+  "runId": "3010bdf6-bfcc-4627-8f24-315cec95a576",
+  "startedAtUtc": "2026-12-10T01:21:50.565Z",
+  "durationMs": 53868,
+  "profile": "solo",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 580,
+    "output": 1353,
+    "decodeMs": 8306
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 34361
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 5393
+        }
+      ],
+      "tokens": {
+        "input": 580,
+        "output": 1353,
+        "decodeMs": 8306
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 13,
+      "costUsd": 0.0023968,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 88,
+          "rule": "Error in function call",
+          "message": "Error in function call. Call to function \u0022filebase64sha256\u0022 failed: open handler.zip: The system cannot find the file specified.."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 14,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy_attachment": 2,
+      "aws_lambda_function": 1,
+      "aws_lambda_function_event_invoke_config": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "AWS provider pinned to version \u003E= 5.0.0",
+    "Project tag set to \u0027internal-notes-tool\u0027 in provider default_tags",
+    "Lambda uses Python 3.12 runtime",
+    "DynamoDB table named \u0027notes\u0027 has a hash key \u0027noteId\u0027",
+    "DynamoDB billing mode set to PAY_PER_REQUEST",
+    "Lambda function handles both GET /health and POST /notes routes",
+    "Lambda has IAM role with least privilege to read/write only the \u0027notes\u0027 table",
+    "Lambda logs retention set to 7 days",
+    "HTTP API Gateway (not REST) in region eu-central-1"
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0023968
+}

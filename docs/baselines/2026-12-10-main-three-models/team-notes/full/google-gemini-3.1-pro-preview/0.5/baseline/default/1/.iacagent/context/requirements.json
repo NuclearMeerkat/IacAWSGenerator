@@ -1,0 +1,12 @@
+{
+    "summary": "Internal notes tool with an HTTP API, a Python 3.12 Lambda, and an on-demand DynamoDB table.",
+    "region": "eu-central-1",
+    "usage": "internal",
+    "resources": [
+      "API Gateway v2 (HTTP API) with routes GET /health and POST /notes",
+      "Python 3.12 Lambda function handling both API routes",
+      "DynamoDB table named 'notes' with hash key 'noteId' and PAY_PER_REQUEST billing",
+      "IAM Role for Lambda with permissions to read/write the 'notes' table and write logs",
+      "CloudWatch Log Group for the Lambda function with 7-day retention"
+    ]
+  }

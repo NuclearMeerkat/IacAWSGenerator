@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 3,
+  "runId": "86086dec-0ff9-4388-8088-f84a6278191a",
+  "startedAtUtc": "2026-12-10T01:29:19.029Z",
+  "durationMs": 68561,
+  "profile": "trio",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 3634,
+    "output": 1741,
+    "decodeMs": 11199
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 35994
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 12,
+          "blockingCount": 0,
+          "durationMs": 6830
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 8133
+        }
+      ],
+      "tokens": {
+        "input": 3634,
+        "output": 1741,
+        "decodeMs": 11199
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 12,
+      "costUsd": 0.0042392
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 10,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "Use eu-central-1 as the AWS region as requested.",
+    "The usage load is small, suitable for an internal tool.",
+    "The Lambda function uses an execution role with permissions limited to read/write on the specified DynamoDB table only.",
+    "Logs retention of 7 days is set on the Lambda function\u0027s CloudWatch log group."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0042392
+}

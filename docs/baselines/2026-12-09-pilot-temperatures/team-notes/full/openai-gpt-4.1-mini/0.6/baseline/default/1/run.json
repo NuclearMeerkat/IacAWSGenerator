@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 3,
+  "runId": "ee31504d-7e73-49bd-840a-2c5782a873d2",
+  "startedAtUtc": "2026-12-09T23:57:07.336Z",
+  "durationMs": 166819,
+  "profile": "full",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Ba9fe09f4c1d5967efa8a894d3798c65d70bd2295",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.6",
+    "functionCalling": "used"
+  },
+  "tokens": {
+    "input": 16779,
+    "output": 5470,
+    "decodeMs": 94959
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 46574
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 5747
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5312
+        }
+      ],
+      "tokens": {
+        "input": 16779,
+        "output": 5470,
+        "decodeMs": 94959
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 13,
+      "costUsd": 0.0154636,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 53205,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "main.tf (3771 chars)",
+          "answer": "Every gate passes this draft. Nothing has been submitted yet: answer with the files JSON.",
+          "ran": true
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf",
+    "handler.py"
+  ],
+  "resources": {
+    "count": 13,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy_attachment": 2,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "The internal notes tool is for team use only, so usage is \u0027internal\u0027.",
+    "The Lambda function runs in eu-central-1 as requested.",
+    "The DynamoDB table uses on-demand billing as requested (billed per request).",
+    "The Lambda\u0027s logs retention is set to 7 days as requested.",
+    "No VPC, KMS key, NAT gateway, or code signing is needed as not requested."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0154636
+}

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 3,
+  "runId": "fdcd5550-f294-4bfe-b2a5-3e81876d3fb0",
+  "startedAtUtc": "2026-12-10T02:13:19.511Z",
+  "durationMs": 65576,
+  "profile": "solo",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 704,
+    "output": 3191,
+    "decodeMs": 18672
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 36293
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 46,
+          "blockingCount": 0,
+          "durationMs": 5420
+        }
+      ],
+      "tokens": {
+        "input": 704,
+        "output": 3191,
+        "decodeMs": 18672
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 46,
+      "costUsd": 0.0053872,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 57,
+          "rule": "Unsupported block type",
+          "message": "Unsupported block type. Blocks of type \u0022public_access_block\u0022 are not expected here."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 28,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "eu-central-1 is the AWS region.",
+    "Python 3.12 runtime is available for AWS Lambda.",
+    "Lambda log retention of 14 days is set via aws_cloudwatch_log_group resource.",
+    "SQS queue redrive policy is set to dead-letter queue after 3 receives.",
+    "DynamoDB billing mode is PAY_PER_REQUEST (on-demand).",
+    "S3 bucket is private with public access block all true.",
+    "IAM roles have least privilege for their Lambda functions."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0053872
+}

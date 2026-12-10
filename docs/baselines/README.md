@@ -71,3 +71,21 @@ worth testing properly rather than believing:
 
 Both are single runs. The real measurement is `upload-inbox-arms.json` at three repeats.
 
+---
+
+## `2026-12-09-pilot-temperatures/`
+
+36 runs of `benchmarks/pilot-suite.json`: three tasks × four arms × temperatures 0.2, 0.6 and 1.0,
+one repeat, `openai/gpt-4.1-mini`. Run 9–10 December 2026. The record of the temperature choice:
+mid-range did best, so the main suite fixed 0.5. Its `full` arm ran on the tool set before the
+3450ba0 redesign, so it is not the tools baseline. Results and reading: `RESULTS.md` in the folder.
+
+---
+
+## `2026-12-10-main-three-models/`
+
+108 runs of `benchmarks/main-suite.json`: three tasks × four arms × three models (gpt-4.1-mini,
+DeepSeek V4.1 Flash, Gemini 3.1 Pro) × three repeats at temperature 0.5. Run 10 December 2026, at
+84b9095 (Gemini at c98b27f and 9cafb50, which change no pipeline code); every row rescored at
+9cafb50. The first full four-arm comparison on the current agent code, and the baseline for the
+thesis tables. Results and reading: `RESULTS.md` in the folder.

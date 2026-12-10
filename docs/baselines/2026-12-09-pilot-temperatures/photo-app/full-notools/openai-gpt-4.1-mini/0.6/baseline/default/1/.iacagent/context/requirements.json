@@ -1,0 +1,1 @@
+{"summary":"Backend for a mobile photo-sharing app with photo storage, browsing, and likes functionality.","region":"us-east-1","usage":"small","resources":["Amazon S3 bucket for photo storage","AWS Lambda functions for API backend","Amazon API Gateway for API endpoints","Amazon DynamoDB table for photo metadata and likes"]}

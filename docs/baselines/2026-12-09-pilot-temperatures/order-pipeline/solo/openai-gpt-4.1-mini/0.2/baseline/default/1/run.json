@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 3,
+  "runId": "745a0e51-ea1a-456d-ae99-93573c465970",
+  "startedAtUtc": "2026-12-09T17:35:22.656Z",
+  "durationMs": 78424,
+  "profile": "solo",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B3173bea4501488f89889cc983761c8a0ea642018",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 704,
+    "output": 3133,
+    "decodeMs": 29803
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 37914
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 39,
+          "blockingCount": 0,
+          "durationMs": 5608
+        }
+      ],
+      "tokens": {
+        "input": 704,
+        "output": 3133,
+        "decodeMs": 29803
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 39,
+      "costUsd": 0.0052944
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 31,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 3,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy_attachment": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Lambda source code files are named post_order.py, process_order.py, and get_order.py respectively.",
+    "Lambda log retention is set to 14 days via aws_cloudwatch_log_group resource.",
+    "SQS queue redrive policy uses maxReceiveCount = 3 as failure threshold.",
+    "All resources are tagged with Project = \u0022order-backend\u0022 in provider default_tags.",
+    "Python 3.12 runtime is specified as \u0022python3.12\u0022 in Lambda functions."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0052944
+}

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 3,
+  "runId": "65cf2c17-b5b1-4f3c-8266-e7b4fd8109f3",
+  "startedAtUtc": "2026-12-09T18:17:08.100Z",
+  "durationMs": 78027,
+  "profile": "trio",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B3173bea4501488f89889cc983761c8a0ea642018",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.6",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 4136,
+    "output": 2968,
+    "decodeMs": 28558
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 36893
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 24,
+          "blockingCount": 0,
+          "durationMs": 5394
+        }
+      ],
+      "tokens": {
+        "input": 4136,
+        "output": 2968,
+        "decodeMs": 28558
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 24,
+      "costUsd": 0.0064032
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 18,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 3,
+      "aws_api_gateway_method": 3,
+      "aws_api_gateway_resource": 3,
+      "aws_api_gateway_rest_api": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy_attachment": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1,
+      "aws_s3_bucket": 1
+    }
+  },
+  "assumptions": [
+    "The backend needs to support user photo uploads, browsing, and liking functionality.",
+    "Use a single AWS region for simplicity and cost efficiency.",
+    "The expected usage is small, suitable for a small public app with about 1 million requests and 50 GB monthly data transfer."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0064032
+}

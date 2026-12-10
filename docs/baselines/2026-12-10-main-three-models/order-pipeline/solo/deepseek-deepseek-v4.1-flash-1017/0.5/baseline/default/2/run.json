@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 3,
+  "runId": "e5c2eb9e-4068-46b6-8389-e579570ba684",
+  "startedAtUtc": "2026-12-10T02:16:11.092Z",
+  "durationMs": 71774,
+  "profile": "solo",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 791,
+    "output": 7405,
+    "decodeMs": 7022
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 36218
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 45,
+          "blockingCount": 0,
+          "durationMs": 5549
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 7675
+        }
+      ],
+      "tokens": {
+        "input": 791,
+        "output": 7405,
+        "decodeMs": 7022
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 45,
+      "costUsd": 0.0015418377
+    }
+  ],
+  "files": [
+    "main.tf",
+    "iam.tf",
+    "lambda.tf",
+    "api.tf",
+    "src/post_order.py",
+    "src/order_consumer.py",
+    "src/get_order.py"
+  ],
+  "resources": {
+    "count": 28,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Region eu-central-1 and a single \u0027prod\u0027 API Gateway stage.",
+    "Project tag value \u0027order-backend\u0027 set in provider default_tags.",
+    "Lambda memory 256 MB; timeouts 10s for POST/GET and 30s for the SQS consumer.",
+    "S3 bucket is named literally \u0027order-receipts\u0027 and receipts are stored as \u003CorderId\u003E.json.",
+    "POST /orders generates the orderId (UUID) and returns 202 with it; the consumer writes the full order JSON to DynamoDB and S3.",
+    "Lambda log groups are created explicitly so retention of 14 days applies.",
+    "No VPC, NAT gateway, KMS key, or CloudFront, as requested."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0015418377
+}

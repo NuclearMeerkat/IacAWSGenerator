@@ -389,7 +389,7 @@ Working:
 
 Still open:
 
-- No live suite has run on the latest code, and the full four-arm comparison has not run. The thesis cannot use numbers until both have.
+- The first full four-arm comparison ran on 10 December (108 runs, three models): see `docs/baselines/2026-12-10-main-three-models/`. Open: whether Terraform deprecation warnings should block the validate gate.
 - Deferred findings are in `docs/backlog.md`.
 - Native AOT is blocked by a missing C++ linker. See `docs/aot-notes.md`.
 - Prices: `openai/gpt-4.1-mini` $0.40 input and $1.60 output per million tokens (OpenRouter, 1 Dec 2026); DeepSeek V4.1 Flash $0.0507 and $0.2028 (15 Nov 2026); `google/gemini-3.1-pro-preview` $2 and $12 below 200k prompt tokens (OpenRouter, 10 Dec 2026). Cached input is not priced separately. Every task has a budget, so Infracost must be logged in.

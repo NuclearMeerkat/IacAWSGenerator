@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 3,
+  "runId": "b348c1b9-7ec3-449e-bcec-36f87a8ddf4d",
+  "startedAtUtc": "2026-12-10T03:47:17.376Z",
+  "durationMs": 69794,
+  "profile": "trio",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 4855,
+    "output": 3022,
+    "decodeMs": 23210
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 5,
+          "blockingCount": 5,
+          "durationMs": 34234
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 31,
+          "blockingCount": 0,
+          "durationMs": 5653
+        }
+      ],
+      "tokens": {
+        "input": 4855,
+        "output": 3022,
+        "decodeMs": 23210
+      },
+      "blockingIssues": 5,
+      "advisoryIssues": 31,
+      "costUsd": 0.0067772,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 154,
+          "rule": "Error in function call",
+          "message": "Error in function call. Call to function \u0022filebase64sha256\u0022 failed: open photo_upload.zip: The system cannot find the file specified.."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 180,
+          "rule": "Error in function call",
+          "message": "Error in function call. Call to function \u0022filebase64sha256\u0022 failed: open photo_like.zip: The system cannot find the file specified.."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 167,
+          "rule": "Error in function call",
+          "message": "Error in function call. Call to function \u0022filebase64sha256\u0022 failed: open photo_browse.zip: The system cannot find the file specified.."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 20,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. server_side_encryption_configuration is deprecated. Use the aws_s3_bucket_server_side_encryption_configuration resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 23,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 24,
+    "types": {
+      "aws_api_gateway_authorizer": 1,
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 3,
+      "aws_api_gateway_method": 3,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cognito_user_pool": 1,
+      "aws_cognito_user_pool_client": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 3,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "Use us-east-1 as the AWS region for lowest latency and broadest service availability.",
+    "Use \u0027small\u0027 usage tier as default for expected load.",
+    "Photos will be stored in S3 for scalability and durability.",
+    "A DynamoDB table will be used to store metadata about photos and likes for low latency and scalability.",
+    "An API Gateway will front Lambda functions to handle backend logic for uploading, browsing, and liking photos.",
+    "Use Cognito User Pool for user authentication to secure the app backend."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0067772
+}

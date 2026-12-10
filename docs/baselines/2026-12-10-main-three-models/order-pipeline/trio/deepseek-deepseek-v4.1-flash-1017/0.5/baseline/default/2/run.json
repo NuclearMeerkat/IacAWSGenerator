@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 3,
+  "runId": "16831fcd-5295-43c9-a165-460e3e4748eb",
+  "startedAtUtc": "2026-12-10T02:28:09.758Z",
+  "durationMs": 110016,
+  "profile": "trio",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 8085,
+    "output": 14555,
+    "decodeMs": 21806
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 33992
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 45,
+          "blockingCount": 0,
+          "durationMs": 5737
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 8250
+        }
+      ],
+      "tokens": {
+        "input": 8085,
+        "output": 14555,
+        "decodeMs": 21806
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 45,
+      "costUsd": 0.0033616635
+    }
+  ],
+  "files": [
+    "providers.tf",
+    "sqs.tf",
+    "dynamodb.tf",
+    "s3.tf",
+    "iam.tf",
+    "lambda.tf",
+    "api.tf",
+    "handler_create_order.py",
+    "handler_consume_order.py",
+    "handler_get_order.py"
+  ],
+  "resources": {
+    "count": 31,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_s3_bucket_server_side_encryption_configuration": 1,
+      "aws_sqs_queue": 2,
+      "random_id": 1
+    }
+  },
+  "assumptions": [
+    "Load is about 1 million requests and 50 GB a month, so usage is set to small.",
+    "The three Python 3.12 Lambda functions need handler source files in the configuration; those handlers are written as small stubs and application logic is not checked.",
+    "The S3 bucket is created with the requested name order-receipts; if that globally unique name is already taken, a short suffix is appended and the name is exposed as an output.",
+    "The API Gateway REST API is regional, with POST /orders and GET /orders/{id} integrated to their Lambdas through Lambda proxy integration.",
+    "The SQS queue orders has a redrive policy pointing at orders-dlq with maxReceiveCount 3, and the consumer Lambda deletes messages only after a successful write.",
+    "Each Lambda gets its own IAM role: the POST handler may send to orders only, the consumer may receive/delete from orders, write to the orders table, and put objects in order-receipts, and the GET handler may read the orders table only.",
+    "Log groups are created explicitly for each Lambda with 14-day retention so the retention is not left at never-expire.",
+    "No VPC, NAT gateway, KMS key, or CloudFront is created, and DynamoDB uses on-demand billing as requested."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0033616635
+}

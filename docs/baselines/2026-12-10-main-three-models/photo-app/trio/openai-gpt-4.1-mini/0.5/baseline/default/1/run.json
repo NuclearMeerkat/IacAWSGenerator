@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 3,
+  "runId": "fc2f2d45-dda0-4ac9-a229-ca72edeeca80",
+  "startedAtUtc": "2026-12-10T03:44:20.467Z",
+  "durationMs": 82783,
+  "profile": "trio",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 5563,
+    "output": 3975,
+    "decodeMs": 32493
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 4,
+          "blockingCount": 4,
+          "durationMs": 38197
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 33,
+          "blockingCount": 0,
+          "durationMs": 5500
+        }
+      ],
+      "tokens": {
+        "input": 5563,
+        "output": 3975,
+        "decodeMs": 32493
+      },
+      "blockingIssues": 4,
+      "advisoryIssues": 33,
+      "costUsd": 0.0085852,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 57,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 77,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. hash_key is deprecated. Use key_schema instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 49,
+          "rule": "Unsupported argument",
+          "message": "Unsupported argument. An argument named \u0022tags\u0022 is not expected here."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 392,
+          "rule": "Unsupported argument",
+          "message": "Unsupported argument. An argument named \u0022stage_name\u0022 is not expected here."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 27,
+    "types": {
+      "aws_api_gateway_authorizer": 1,
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 3,
+      "aws_api_gateway_method": 3,
+      "aws_api_gateway_resource": 3,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cognito_user_pool": 1,
+      "aws_cognito_user_pool_client": 1,
+      "aws_dynamodb_table": 2,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 3,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "random_id": 1
+    }
+  },
+  "assumptions": [
+    "The backend will use AWS Lambda for serverless compute to handle API requests.",
+    "API Gateway will be used to expose REST APIs for mobile app interaction.",
+    "DynamoDB will be used for storing metadata about photos and likes due to its scalability and low latency.",
+    "S3 will be used for storing the photo uploads as durable object storage.",
+    "Cognito will be used for user authentication and management to secure the app.",
+    "The region will be us-east-1 as a common default for broad AWS service availability.",
+    "The usage is small, assuming about 1 million requests and 50 GB data per month."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0085852
+}

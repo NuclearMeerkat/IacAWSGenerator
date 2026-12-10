@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 3,
+  "runId": "7956a56e-ea68-40da-973d-64551d96d25b",
+  "startedAtUtc": "2026-12-10T02:45:55.389Z",
+  "durationMs": 125485,
+  "profile": "full",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 20331,
+    "output": 8747,
+    "decodeMs": 56609
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 7,
+          "blockingCount": 7,
+          "durationMs": 36490
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 39,
+          "blockingCount": 0,
+          "durationMs": 5575
+        }
+      ],
+      "tokens": {
+        "input": 3163,
+        "output": 3929,
+        "decodeMs": 23742
+      },
+      "blockingIssues": 7,
+      "advisoryIssues": 39,
+      "costUsd": 0.0075516,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 229,
+          "rule": "Reference to undeclared input variable",
+          "message": "Reference to undeclared input variable. An input variable with the name \u0022region\u0022 has not been declared. This variable can be declared with a variable \u0022region\u0022 {} block."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 126,
+          "rule": "Reference to undeclared input variable",
+          "message": "Reference to undeclared input variable. An input variable with the name \u0022region\u0022 has not been declared. This variable can be declared with a variable \u0022region\u0022 {} block."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 57,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. versioning is deprecated. Use the aws_s3_bucket_versioning resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 60,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 57,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. lifecycle_rule is deprecated. Use the aws_s3_bucket_lifecycle_configuration resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 436,
+          "rule": "Unsupported argument",
+          "message": "Unsupported argument. An argument named \u0022stage_name\u0022 is not expected here."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 182,
+          "rule": "Reference to undeclared input variable",
+          "message": "Reference to undeclared input variable. An input variable with the name \u0022region\u0022 has not been declared. This variable can be declared with a variable \u0022region\u0022 {} block."
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3658
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 46,
+          "blockingCount": 0,
+          "durationMs": 5425
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 8272
+        }
+      ],
+      "tokens": {
+        "input": 17168,
+        "output": 4818,
+        "decodeMs": 32867
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 46,
+      "costUsd": 0.0145760
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 32,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 3,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy_attachment": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Using eu-central-1 as the AWS region as requested.",
+    "Usage is small, about 1 million requests a month as stated.",
+    "REST API means API Gateway REST API, not HTTP API.",
+    "Each Lambda uses Python 3.12 runtime.",
+    "SQS queue orders and dead-letter queue orders-dlq are standard queues.",
+    "DynamoDB table orders uses orderId as hash key, on-demand billing.",
+    "S3 bucket order-receipts is private, no public access.",
+    "Each Lambda has a dedicated IAM role with least privilege.",
+    "Lambda logs retention is 14 days.",
+    "No VPC, NAT gateway, KMS key, or CloudFront included as requested.",
+    "The region is fixed to eu-central-1 in the provider block, so no input variable \u0027region\u0027 is needed.",
+    "The deprecated arguments in aws_s3_bucket (versioning, acl, lifecycle_rule) will be replaced with aws_s3_bucket_versioning, aws_s3_bucket_acl, and aws_s3_bucket_lifecycle_configuration resources respectively.",
+    "The aws_api_gateway_deployment resource does not accept \u0027stage_name\u0027; instead, a separate aws_api_gateway_stage resource will be used for the \u0027prod\u0027 stage."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0221276
+}

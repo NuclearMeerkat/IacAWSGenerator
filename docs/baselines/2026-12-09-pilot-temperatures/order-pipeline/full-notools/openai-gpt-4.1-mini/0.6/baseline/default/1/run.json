@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 3,
+  "runId": "766f009d-84ea-4763-a931-b768e58c3692",
+  "startedAtUtc": "2026-12-09T17:48:25.897Z",
+  "durationMs": 200471,
+  "profile": "full",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B3173bea4501488f89889cc983761c8a0ea642018",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.6",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 27956,
+    "output": 12059,
+    "decodeMs": 120798
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 4,
+          "blockingCount": 4,
+          "durationMs": 37734
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 41,
+          "blockingCount": 0,
+          "durationMs": 5477
+        }
+      ],
+      "tokens": {
+        "input": 2915,
+        "output": 3726,
+        "decodeMs": 36629
+      },
+      "blockingIssues": 4,
+      "advisoryIssues": 41,
+      "costUsd": 0.0071276
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 2,
+          "blockingCount": 2,
+          "durationMs": 3304
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 40,
+          "blockingCount": 0,
+          "durationMs": 5413
+        }
+      ],
+      "tokens": {
+        "input": 8613,
+        "output": 3581,
+        "decodeMs": 37897
+      },
+      "blockingIssues": 2,
+      "advisoryIssues": 40,
+      "costUsd": 0.0091748
+    },
+    {
+      "index": 3,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3265
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 46,
+          "blockingCount": 0,
+          "durationMs": 5501
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5779
+        }
+      ],
+      "tokens": {
+        "input": 16428,
+        "output": 4752,
+        "decodeMs": 46272
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 46,
+      "costUsd": 0.0141744
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 33,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 3,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy_attachment": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_acl": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Use eu-central-1 as the region.",
+    "Use small usage tier for about 1 million requests a month.",
+    "Use Python 3.12 for all Lambdas.",
+    "Use REST API Gateway with POST /orders and GET /orders/{id}.",
+    "POST /orders Lambda sends messages to an SQS queue named orders.",
+    "A second Lambda consumes the orders queue, writes to a DynamoDB table named orders with on-demand billing and hash key orderId, and stores JSON receipts in a private S3 bucket named order-receipts.",
+    "Dead-letter queue orders-dlq for messages failing 3 times on the consumer Lambda.",
+    "GET /orders/{id} Lambda reads from DynamoDB table orders.",
+    "Each Lambda has its own IAM role with least privilege.",
+    "Lambda logs retained for 14 days.",
+    "No VPC, NAT gateway, KMS key, or CloudFront used.",
+    "The configuration has references to an undeclared input variable \u0027region\u0027, which should be replaced by the fixed region \u0027eu-central-1\u0027 as per requirements.",
+    "The \u0027public_access_block\u0027 block is used inside aws_s3_bucket resource, but it is not supported there; it should be replaced with a separate aws_s3_bucket_public_access_block resource to block public access.",
+    "The aws_api_gateway_deployment resource has an unsupported \u0027stage_name\u0027 argument; this should be removed, and a separate aws_api_gateway_stage resource created to define the stage \u0027prod\u0027.",
+    "Replaced deprecated \u0027acl\u0027 argument in aws_s3_bucket with aws_s3_bucket_acl resource for private ACL on order-receipts bucket.",
+    "Removed unsupported \u0027stage_name\u0027 argument from aws_api_gateway_deployment and added separate aws_api_gateway_stage resource named \u0027prod\u0027 for deployment stage."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0304768
+}

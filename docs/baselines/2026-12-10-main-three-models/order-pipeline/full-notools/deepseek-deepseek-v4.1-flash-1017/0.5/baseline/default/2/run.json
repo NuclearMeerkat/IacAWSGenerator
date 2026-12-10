@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 3,
+  "runId": "d06058c5-3b22-445b-801a-d11bc2182cb4",
+  "startedAtUtc": "2026-12-10T02:51:45.580Z",
+  "durationMs": 223328,
+  "profile": "full",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 21892,
+    "output": 40257,
+    "decodeMs": 41779
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 32194
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 45,
+          "blockingCount": 0,
+          "durationMs": 5654
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 12329
+        }
+      ],
+      "tokens": {
+        "input": 15828,
+        "output": 36608,
+        "decodeMs": 33136
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 45,
+      "costUsd": 0.0082265820
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3134
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 43,
+          "blockingCount": 0,
+          "durationMs": 5492
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 6689
+        }
+      ],
+      "tokens": {
+        "input": 6064,
+        "output": 3649,
+        "decodeMs": 8643
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 43,
+      "costUsd": 0.001047462
+    }
+  ],
+  "files": [
+    "main.tf",
+    "producer/handler.py",
+    "consumer/handler.py",
+    "reader/handler.py"
+  ],
+  "resources": {
+    "count": 30,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_s3_bucket_server_side_encryption_configuration": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Load is about 1 million requests and 50 GB a month, so usage is small; no VPC, NAT gateway, KMS key, or CloudFront is created, and all Lambdas run outside a VPC.",
+    "API Gateway REST API (regional endpoint) with a single stage; POST /orders and GET /orders/{id} are Lambda proxy integrations with the necessary API Gateway invoke permissions.",
+    "The SQS queue orders has a redrive policy with maxReceiveCount 3 pointing at orders-dlq, and the consumer Lambda\u0027s role allows sqs:ReceiveMessage, DeleteMessage, GetQueueAttributes, and ChangeMessageVisibility on orders only.",
+    "DynamoDB table orders uses on-demand (PAY_PER_REQUEST) billing with hash key orderId as a string; the consumer role gets PutItem and the reader role gets GetItem on that table only.",
+    "S3 bucket order-receipts is private with all public access blocked and SSE-S3 (AES256) default encryption, since no KMS key is wanted; the consumer role gets s3:PutObject on the bucket\u0027s objects only.",
+    "Bucket names are globally unique, so the bucket is created as order-receipts with a random suffix via name_prefix or an equivalent unique name, and the consumer role is scoped to that actual bucket ARN.",
+    "Each of the three Lambdas has its own IAM role with least-privilege inline or managed policies, and its own CloudWatch log group with 14-day retention.",
+    "Lambda handler source is included as small Python 3.12 files so the configuration deploys; application logic is not checked by this tool.",
+    "No custom domain, WAF, or authorizer is added because the request did not ask for one."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0092740440
+}

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 3,
+  "runId": "7a030b30-ce1b-4744-aca9-6294ad6f49f8",
+  "startedAtUtc": "2026-12-10T01:26:52.788Z",
+  "durationMs": 66527,
+  "profile": "solo",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 666,
+    "output": 5467,
+    "decodeMs": 5191
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 32331
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 6161
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5569
+        }
+      ],
+      "tokens": {
+        "input": 666,
+        "output": 5467,
+        "decodeMs": 5191
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 13,
+      "costUsd": 0.0011424738
+    }
+  ],
+  "files": [
+    "main.tf",
+    "lambda.tf",
+    "dynamodb.tf",
+    "iam.tf",
+    "handler.py"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "HTTP API is deployed with a $default stage (auto_deploy) so the routes are reachable; no custom domain or CORS config is added.",
+    "Lambda function name is notes-handler, runtime python3.12, handler handler.handler, packaged from handler.py via archive_file.",
+    "DynamoDB table \u0027notes\u0027 uses PAY_PER_REQUEST billing with hash key noteId (string); no GSIs, streams, or PITR.",
+    "Lambda IAM is a custom least-privilege policy: dynamodb:GetItem and dynamodb:PutItem on the notes table ARN, plus logs:CreateLogStream and logs:PutLogEvents scoped to the function\u0027s own log group.",
+    "Log retention of 7 days is applied via a Terraform-managed CloudWatch log group at /aws/lambda/notes-handler.",
+    "Project tag is set in the provider default_tags; Name tags are only added to resources that accept tags."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0011424738
+}

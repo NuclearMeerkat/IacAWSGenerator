@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 3,
+  "runId": "800924f9-9b3f-4b4b-9511-dc9e2aa94c0d",
+  "startedAtUtc": "2026-12-10T03:37:01.075Z",
+  "durationMs": 56780,
+  "profile": "solo",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 524,
+    "output": 1412,
+    "decodeMs": 9941
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 2,
+          "blockingCount": 2,
+          "durationMs": 36076
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 17,
+          "blockingCount": 0,
+          "durationMs": 5462
+        }
+      ],
+      "tokens": {
+        "input": 524,
+        "output": 1412,
+        "decodeMs": 9941
+      },
+      "blockingIssues": 2,
+      "advisoryIssues": 17,
+      "costUsd": 0.0024688,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 27,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 24,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. server_side_encryption_configuration is deprecated. Use the aws_s3_bucket_server_side_encryption_configuration resource instead."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 1,
+      "aws_apigatewayv2_stage": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "The backend requires user photo storage, browsing, and liking functionality.",
+    "Use AWS S3 for photo storage with private bucket and public access block.",
+    "Use AWS DynamoDB for storing photo metadata and likes.",
+    "Use AWS Lambda for backend logic with Python handlers.",
+    "Use API Gateway HTTP API as the frontend for mobile app to interact with backend.",
+    "Least privilege IAM roles for Lambda to access S3 and DynamoDB.",
+    "No public RDS or other databases as not requested.",
+    "No VPC or networking resources as not requested."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0024688
+}

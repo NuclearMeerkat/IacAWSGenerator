@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 3,
+  "runId": "650a0953-2c96-4c3f-b5dc-894e07c139a1",
+  "startedAtUtc": "2026-12-10T04:55:16.825Z",
+  "durationMs": 102132,
+  "profile": "trio",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Bc98b27f504219b7f8e81ab073304dc3c9f0d27a0",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "google/gemini-3.1-pro-preview",
+    "cheap": "google/gemini-3.1-pro-preview",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 4200,
+    "output": 5167,
+    "decodeMs": 16794
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 36274
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 5456
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 6192
+        }
+      ],
+      "tokens": {
+        "input": 4200,
+        "output": 5167,
+        "decodeMs": 16794
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 13,
+      "costUsd": 0.070404
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "Usage is set to internal based on the request specifying an internal notes tool.",
+    "Configured API Gateway as an HTTP API (v2) with a single Lambda integration for both routes.",
+    "Restricted Lambda IAM permissions specifically to read and write actions on the \u0027notes\u0027 DynamoDB table.",
+    "Set CloudWatch log group retention for the Lambda function to 7 days."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.070404
+}

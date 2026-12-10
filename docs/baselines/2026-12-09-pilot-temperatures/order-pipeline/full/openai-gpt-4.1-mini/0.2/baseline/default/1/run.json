@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 3,
+  "runId": "1bca59a1-8cfc-4d9b-9d26-ed22f22488ad",
+  "startedAtUtc": "2026-12-10T00:04:31.414Z",
+  "durationMs": 277797,
+  "profile": "full",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Ba9fe09f4c1d5967efa8a894d3798c65d70bd2295",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2",
+    "functionCalling": "used"
+  },
+  "tokens": {
+    "input": 36904,
+    "output": 18194,
+    "decodeMs": 195738
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 6,
+          "blockingCount": 6,
+          "durationMs": 35168
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 38,
+          "blockingCount": 0,
+          "durationMs": 5797
+        }
+      ],
+      "tokens": {
+        "input": 11228,
+        "output": 9522,
+        "decodeMs": 124586
+      },
+      "blockingIssues": 6,
+      "advisoryIssues": 38,
+      "costUsd": 0.0197264,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 40485,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "main.tf (9943 chars)",
+          "answer": "These would fail the gates. Fix them, then answer with the files JSON:\r\n- [Cycle:\n  aws_lambda_function.consumer\n  aws_lambda_event_source_mapping.consumer_sqs] Cycle:\n  aws_lambda_function.consumer\n  aws_lambda_event_source_mapping.consumer_sqs",
+          "ran": true
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 2,
+          "blockingCount": 2,
+          "durationMs": 5328
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 38,
+          "blockingCount": 0,
+          "durationMs": 5695
+        }
+      ],
+      "tokens": {
+        "input": 8904,
+        "output": 3502,
+        "decodeMs": 27667
+      },
+      "blockingIssues": 2,
+      "advisoryIssues": 38,
+      "costUsd": 0.0091648
+    },
+    {
+      "index": 3,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3542
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 44,
+          "blockingCount": 0,
+          "durationMs": 5724
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 7747
+        }
+      ],
+      "tokens": {
+        "input": 16772,
+        "output": 5170,
+        "decodeMs": 43485
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 44,
+      "costUsd": 0.0149808
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 32,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 3,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy_attachment": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_acl": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Region eu-central-1 is used as requested.",
+    "Usage is small, about 1 million requests a month as stated.",
+    "No VPC, NAT gateway, KMS key, or CloudFront will be added as requested.",
+    "Each Lambda uses Python 3.12 runtime.",
+    "REST API Gateway is used, not HTTP API.",
+    "SQS queue orders and dead-letter queue orders-dlq are created.",
+    "DynamoDB table orders has hash key orderId and on-demand billing.",
+    "S3 bucket order-receipts is private and stores JSON receipts.",
+    "Each Lambda has its own IAM role with least privilege.",
+    "Lambda logs are retained for 14 days.",
+    "Removed unsupported block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets arguments from the aws_s3_bucket resource because they are not valid in this context.",
+    "The Lambda deployment package files post_orders.zip, consumer.zip, and get_orders.zip are missing and must be provided for filebase64sha256() to succeed.",
+    "Replaced deprecated \u0027acl\u0027 argument in aws_s3_bucket with aws_s3_bucket_acl resource for bucket \u0027order-receipts\u0027 as recommended by AWS provider.",
+    "Removed unsupported \u0027stage_name\u0027 argument from aws_api_gateway_deployment resource and moved stage creation to a separate aws_api_gateway_stage resource to comply with Terraform AWS provider v5\u002B.",
+    "Assumed Lambda deployment package source directories \u0027./post_orders\u0027, \u0027./consumer\u0027, and \u0027./get_orders\u0027 exist and contain valid code for packaging."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0438720
+}

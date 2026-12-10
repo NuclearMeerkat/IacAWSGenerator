@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 3,
+  "runId": "a36defa6-9678-4d26-ba82-e335dc16829f",
+  "startedAtUtc": "2026-12-10T04:36:43.280Z",
+  "durationMs": 266561,
+  "profile": "full",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "used"
+  },
+  "tokens": {
+    "input": 51495,
+    "output": 35551,
+    "decodeMs": 33214
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 33477
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 50,
+          "blockingCount": 0,
+          "durationMs": 5673
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5629
+        }
+      ],
+      "tokens": {
+        "input": 32132,
+        "output": 34593,
+        "decodeMs": 32190
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 50,
+      "costUsd": 0.0086445528,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 51214,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "main.tf (471 chars), cognito.tf (803 chars), s3.tf (746 chars), cloudfront.tf (2736 chars), dynamodb.tf (1076 chars), lambda.tf (8911 chars), api.tf (4402 chars), lambda/upload_handler.py (1389 chars), lambda/feed_handler.py (2467 chars), lambda/like_handler.py (2244 chars), lambda/unlike_handler.py (2112 chars)",
+          "answer": "Every gate passes this draft. Nothing has been submitted yet: answer with the files JSON.",
+          "ran": true
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 2942
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 52,
+          "blockingCount": 0,
+          "durationMs": 5615
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5780
+        }
+      ],
+      "tokens": {
+        "input": 19363,
+        "output": 958,
+        "decodeMs": 1024
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 52,
+      "costUsd": 0.0011759865,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 16799,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "dynamodb.tf (1078 chars)",
+          "answer": "Every gate passes this draft. Nothing has been submitted yet: answer with the files JSON.",
+          "ran": true
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf",
+    "cognito.tf",
+    "s3.tf",
+    "cloudfront.tf",
+    "dynamodb.tf",
+    "lambda.tf",
+    "api.tf",
+    "lambda/upload_handler.py",
+    "lambda/feed_handler.py",
+    "lambda/like_handler.py",
+    "lambda/unlike_handler.py"
+  ],
+  "resources": {
+    "count": 46,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_authorizer": 1,
+      "aws_apigatewayv2_integration": 4,
+      "aws_apigatewayv2_route": 4,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudfront_distribution": 1,
+      "aws_cloudfront_key_group": 1,
+      "aws_cloudfront_origin_access_control": 1,
+      "aws_cloudfront_public_key": 1,
+      "aws_cloudwatch_log_group": 4,
+      "aws_cognito_user_pool": 1,
+      "aws_cognito_user_pool_client": 1,
+      "aws_dynamodb_table": 2,
+      "aws_iam_role": 4,
+      "aws_iam_role_policy": 4,
+      "aws_lambda_function": 4,
+      "aws_lambda_permission": 4,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_policy": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_s3_bucket_server_side_encryption_configuration": 1,
+      "aws_s3_bucket_versioning": 1,
+      "aws_ssm_parameter": 1,
+      "tls_private_key": 1
+    }
+  },
+  "assumptions": [
+    "Mobile app client code is out of scope; only the AWS backend is built.",
+    "Usage defaults to the small tier (~1M requests, ~50 GB/month) since no load figures were given.",
+    "Authentication uses Amazon Cognito user pools with a mobile-friendly flow; users sign up and get a JWT for API calls.",
+    "Photo binaries are stored in a private S3 bucket and served through CloudFront with signed URLs rather than public objects.",
+    "Photo metadata, ownership, and likes are stored in DynamoDB tables (photos, likes) with on-demand capacity.",
+    "The API is API Gateway (HTTP API) fronted by Lambda functions for upload, list, like, and unlike.",
+    "A single region is used for everything; no multi-region replication.",
+    "Application handler logic is written minimally and is not validated by this tool.",
+    "Not built, because it is not AWS infrastructure: The mobile app itself (iOS/Android client) is not this tool\u0027s job; only the AWS backend infrastructure is built."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0098205393
+}

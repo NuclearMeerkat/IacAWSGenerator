@@ -1,0 +1,1 @@
+{"summary":"Backend for a mobile photo sharing app with user authentication, photo upload, browsing, and liking functionality.","region":"us-east-1","usage":"small","resources":["S3 bucket for photo storage","DynamoDB table for photo metadata and likes","Lambda functions for backend logic","API Gateway to expose Lambda functions","Cognito User Pool for user authentication"]}

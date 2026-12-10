@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 3,
+  "runId": "682e170d-4186-4fba-ae64-d1519ccd9662",
+  "startedAtUtc": "2026-12-10T02:41:45.652Z",
+  "durationMs": 232632,
+  "profile": "full",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 32864,
+    "output": 14716,
+    "decodeMs": 98977
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 4,
+          "blockingCount": 4,
+          "durationMs": 54703
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 40,
+          "blockingCount": 0,
+          "durationMs": 5577
+        }
+      ],
+      "tokens": {
+        "input": 3235,
+        "output": 4533,
+        "decodeMs": 31036
+      },
+      "blockingIssues": 4,
+      "advisoryIssues": 40,
+      "costUsd": 0.0085468,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "",
+          "rule": "terraform-init",
+          "message": "\u001B[31m\u2577\u001B[0m\u001B[0m"
+        },
+        {
+          "gate": "validate",
+          "file": "",
+          "rule": "Missing required provider",
+          "message": "Missing required provider. This configuration requires provider registry.terraform.io/hashicorp/archive, but that provider isn\u0027t available. You may be able to install it automatically by running:\n  terraform init"
+        },
+        {
+          "gate": "validate",
+          "file": "",
+          "rule": "Missing required provider",
+          "message": "Missing required provider. This configuration requires provider registry.terraform.io/hashicorp/aws, but that provider isn\u0027t available. You may be able to install it automatically by running:\n  terraform init"
+        },
+        {
+          "gate": "validate",
+          "file": "",
+          "rule": "Missing required provider",
+          "message": "Missing required provider. This configuration requires provider registry.terraform.io/hashicorp/local, but that provider isn\u0027t available. You may be able to install it automatically by running:\n  terraform init"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 2,
+          "blockingCount": 2,
+          "durationMs": 38153
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 40,
+          "blockingCount": 0,
+          "durationMs": 5546
+        }
+      ],
+      "tokens": {
+        "input": 10101,
+        "output": 4374,
+        "decodeMs": 27153
+      },
+      "blockingIssues": 2,
+      "advisoryIssues": 40,
+      "costUsd": 0.0110388,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 71,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 494,
+          "rule": "Unsupported argument",
+          "message": "Unsupported argument. An argument named \u0022stage_name\u0022 is not expected here."
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3925
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 46,
+          "blockingCount": 0,
+          "durationMs": 5481
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 8791
+        }
+      ],
+      "tokens": {
+        "input": 19528,
+        "output": 5809,
+        "decodeMs": 40788
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 46,
+      "costUsd": 0.0171056
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 35,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 3,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy_attachment": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2,
+      "local_file": 3
+    }
+  },
+  "assumptions": [
+    "Region eu-central-1 is used for all resources.",
+    "Load is about 1 million requests per month, classified as small.",
+    "REST API Gateway is used, not HTTP API.",
+    "Lambda runtime is Python 3.12 for all three Lambdas.",
+    "Each Lambda has its own IAM role with least privilege.",
+    "DynamoDB table \u0027orders\u0027 uses on-demand billing with hash key orderId.",
+    "SQS queue \u0027orders\u0027 with dead-letter queue \u0027orders-dlq\u0027 with maxReceiveCount 3.",
+    "S3 bucket \u0027order-receipts\u0027 is private, storing JSON receipts.",
+    "Lambda logs retained for 14 days.",
+    "No VPC, NAT gateway, KMS key, or CloudFront are included.",
+    "The missing providers error is due to the Terraform environment not running \u0027terraform init\u0027 to install required providers archive, aws, and local.",
+    "The configuration uses local_file and archive_file resources requiring the archive and local providers, which must be available in the environment.",
+    "The user environment must run \u0027terraform init\u0027 before applying to install these providers and avoid this error.",
+    "The S3 bucket acl argument is deprecated and must be removed; use aws_s3_bucket_acl resource if needed, but default private bucket without acl argument is sufficient for private buckets.",
+    "The aws_api_gateway_deployment resource does not support the stage_name argument in recent AWS provider versions; stage must be created separately with aws_api_gateway_stage resource.",
+    "The existing configuration uses aws_api_gateway_deployment with stage_name which causes a validation error, so it must be replaced with a separate aws_api_gateway_stage resource for \u0027prod\u0027 stage."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0366912
+}

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 3,
+  "runId": "ed66ad92-104d-4adf-865c-a8cd0a311c8f",
+  "startedAtUtc": "2026-12-10T11:07:21.935Z",
+  "durationMs": 189053,
+  "profile": "full",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B9cafb50e7b88217b3bbfcf44d7f69eb2efb6e8ef",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "google/gemini-3.1-pro-preview",
+    "cheap": "google/gemini-3.1-pro-preview",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 10533,
+    "output": 10891,
+    "decodeMs": 37880
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 36465
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 30,
+          "blockingCount": 0,
+          "durationMs": 5612
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 6971
+        }
+      ],
+      "tokens": {
+        "input": 7452,
+        "output": 8324,
+        "decodeMs": 23630
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 30,
+      "costUsd": 0.114792
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3288
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 27,
+          "blockingCount": 0,
+          "durationMs": 5812
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 6112
+        }
+      ],
+      "tokens": {
+        "input": 3081,
+        "output": 2567,
+        "decodeMs": 14250
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 27,
+      "costUsd": 0.036966
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 20,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 3,
+      "aws_apigatewayv2_route": 3,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cognito_user_pool": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 3,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "Using API Gateway and Lambda for the serverless backend API.",
+    "Using S3 for storing uploaded photos.",
+    "Using DynamoDB to store photo metadata and user likes.",
+    "Using Cognito User Pool for mobile user authentication.",
+    "Assuming \u0027small\u0027 usage for the initial launch.",
+    "Application logic inside Lambda is not checked."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.151758
+}

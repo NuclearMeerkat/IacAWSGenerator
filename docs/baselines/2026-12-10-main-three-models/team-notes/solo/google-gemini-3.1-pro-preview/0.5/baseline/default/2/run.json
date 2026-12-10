@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 3,
+  "runId": "0429388f-7a56-43f9-828b-540131ae0095",
+  "startedAtUtc": "2026-12-10T04:50:30.921Z",
+  "durationMs": 74761,
+  "profile": "solo",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Bc98b27f504219b7f8e81ab073304dc3c9f0d27a0",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "google/gemini-3.1-pro-preview",
+    "cheap": "google/gemini-3.1-pro-preview",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 609,
+    "output": 3143,
+    "decodeMs": 14990
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 31704
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 5926
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5832
+        }
+      ],
+      "tokens": {
+        "input": 609,
+        "output": 3143,
+        "decodeMs": 14990
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 13,
+      "costUsd": 0.038934
+    }
+  ],
+  "files": [
+    "main.tf",
+    "handler.py"
+  ],
+  "resources": {
+    "count": 12,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_iam_role_policy_attachment": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "The DynamoDB hash key \u0027noteId\u0027 is of type String.",
+    "The Lambda function is named \u0027notes-api-handler\u0027.",
+    "The API Gateway is named \u0027notes-api\u0027 and uses the $default stage with auto-deploy enabled.",
+    "The project tag is set to \u0027internal-notes\u0027."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.038934
+}

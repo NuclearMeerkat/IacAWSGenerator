@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 3,
+  "runId": "731bbb28-e2db-427b-a1c7-187a17111360",
+  "startedAtUtc": "2026-12-09T18:12:10.172Z",
+  "durationMs": 61201,
+  "profile": "solo",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B3173bea4501488f89889cc983761c8a0ea642018",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 524,
+    "output": 1366,
+    "decodeMs": 10828
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 39621
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 17,
+          "blockingCount": 0,
+          "durationMs": 5480
+        }
+      ],
+      "tokens": {
+        "input": 524,
+        "output": 1366,
+        "decodeMs": 10828
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 17,
+      "costUsd": 0.0023952
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 12,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 1,
+      "aws_apigatewayv2_stage": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy_attachment": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "Use AWS provider version \u003E= 5.0.0",
+    "Project tag set to \u0027mobile-photo-app\u0027",
+    "Create an S3 bucket for photo uploads, private with public access block all true",
+    "Create a DynamoDB table for storing photo metadata and likes",
+    "Create an IAM role and policy for Lambda with least privilege to access S3 and DynamoDB",
+    "Create a Lambda function to handle photo metadata and likes",
+    "Create an API Gateway HTTP API to expose Lambda endpoints"
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0023952
+}

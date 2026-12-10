@@ -1,0 +1,1 @@
+{"summary":"Serverless backend for a photo sharing mobile app with upload, browse, and like features.","region":"us-east-1","usage":"small","resources":["S3 bucket for photos","DynamoDB table for metadata and likes","API Gateway for the backend API","Lambda functions for API logic","Cognito User Pool for authentication"]}

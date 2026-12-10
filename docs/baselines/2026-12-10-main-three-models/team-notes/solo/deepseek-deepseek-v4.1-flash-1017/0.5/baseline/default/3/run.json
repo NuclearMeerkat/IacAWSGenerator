@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 3,
+  "runId": "750744ce-4f29-4ecb-9315-32dd0d963399",
+  "startedAtUtc": "2026-12-10T01:28:18.475Z",
+  "durationMs": 54220,
+  "profile": "solo",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 1367,
+    "output": 18627,
+    "decodeMs": 0
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "developer",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 0
+        }
+      ],
+      "tokens": {
+        "input": 1367,
+        "output": 18627,
+        "decodeMs": 0
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 0,
+      "costUsd": 0.0038468625,
+      "developerFailure": "The developer did not return a files JSON object. Its reply: (empty) After the format retry: (empty)",
+      "blocking": [
+        {
+          "gate": "developer",
+          "file": "",
+          "rule": "developer-output",
+          "message": "The developer did not return a files JSON object. Its reply: (empty) After the format retry: (empty)"
+        }
+      ]
+    }
+  ],
+  "files": [],
+  "resources": {
+    "count": 0,
+    "types": {}
+  },
+  "assumptions": [],
+  "outcome": "Emitted",
+  "costUsd": 0.0038468625
+}

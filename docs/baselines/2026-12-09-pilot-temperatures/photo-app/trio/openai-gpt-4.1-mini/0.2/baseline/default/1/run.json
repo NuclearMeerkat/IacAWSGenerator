@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 3,
+  "runId": "0138b4d0-cf1f-48de-8caf-83d6599efae9",
+  "startedAtUtc": "2026-12-09T18:15:46.905Z",
+  "durationMs": 74776,
+  "profile": "trio",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B3173bea4501488f89889cc983761c8a0ea642018",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.2",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 4455,
+    "output": 2620,
+    "decodeMs": 25194
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 3,
+          "blockingCount": 3,
+          "durationMs": 36729
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 28,
+          "blockingCount": 0,
+          "durationMs": 5455
+        }
+      ],
+      "tokens": {
+        "input": 4455,
+        "output": 2620,
+        "decodeMs": 25194
+      },
+      "blockingIssues": 3,
+      "advisoryIssues": 28,
+      "costUsd": 0.0059740
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 18,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 3,
+      "aws_apigatewayv2_route": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 3,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "The backend needs to store uploaded photos reliably and serve them to users with low latency.",
+    "User likes and browsing data require a scalable database.",
+    "The app requires an API to handle uploads, browsing, and likes.",
+    "Authentication is not specified, so it is not included."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0059740
+}

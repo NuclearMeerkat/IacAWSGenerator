@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 3,
+  "runId": "6d1b4b3d-13fc-480d-a5fc-5fa430d699cd",
+  "startedAtUtc": "2026-12-10T02:20:33.943Z",
+  "durationMs": 76240,
+  "profile": "trio",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 6429,
+    "output": 4089,
+    "decodeMs": 27603
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 3,
+          "blockingCount": 3,
+          "durationMs": 36528
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 40,
+          "blockingCount": 0,
+          "durationMs": 5527
+        }
+      ],
+      "tokens": {
+        "input": 6429,
+        "output": 4089,
+        "decodeMs": 27603
+      },
+      "blockingIssues": 3,
+      "advisoryIssues": 40,
+      "costUsd": 0.0091140,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 97,
+          "rule": "Reference to undeclared input variable",
+          "message": "Reference to undeclared input variable. An input variable with the name \u0022region\u0022 has not been declared. This variable can be declared with a variable \u0022region\u0022 {} block."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 54,
+          "rule": "Unsupported block type",
+          "message": "Unsupported block type. Blocks of type \u0022public_access_block_configuration\u0022 are not expected here."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 189,
+          "rule": "Reference to undeclared input variable",
+          "message": "Reference to undeclared input variable. An input variable with the name \u0022region\u0022 has not been declared. This variable can be declared with a variable \u0022region\u0022 {} block."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 26,
+    "types": {
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Use eu-central-1 region as requested.",
+    "Use small usage tier for about 1 million requests a month.",
+    "Lambdas use Python 3.12 runtime as specified.",
+    "REST API Gateway with POST /orders and GET /orders/{id} endpoints.",
+    "POST /orders Lambda sends messages to SQS queue \u0027orders\u0027.",
+    "SQS queue \u0027orders\u0027 has a dead-letter queue \u0027orders-dlq\u0027 with maxReceiveCount 3.",
+    "A second Lambda consumes \u0027orders\u0027 queue, writes to DynamoDB \u0027orders\u0027 table with hash key orderId and on-demand billing, stores JSON receipt in private S3 bucket \u0027order-receipts\u0027.",
+    "A third Lambda handles GET /orders/{id} by reading from DynamoDB table.",
+    "Each Lambda has its own IAM role with minimal required permissions.",
+    "Lambda logs retained for 14 days.",
+    "No VPC, NAT gateway, KMS key, or CloudFront included."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0091140
+}

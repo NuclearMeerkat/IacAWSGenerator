@@ -1,0 +1,17 @@
+{
+    "summary": "Order backend REST API with SQS, DynamoDB, S3, and Python 3.12 Lambdas",
+    "region": "eu-central-1",
+    "usage": "small",
+    "resources": [
+      "API Gateway REST API",
+      "API Gateway resources and methods: POST /orders, GET /orders/{id}",
+      "SQS queue 'orders-dlq'",
+      "SQS queue 'orders' with redrive policy to 'orders-dlq' (maxReceiveCount: 3)",
+      "DynamoDB table 'orders' with hash key 'orderId' and PAY_PER_REQUEST billing",
+      "S3 bucket 'order-receipts' (private)",
+      "Lambda function (Python 3.12) for POST /orders, with IAM permissions to send messages to SQS 'orders'",
+      "Lambda function (Python 3.12) consuming SQS 'orders', with IAM permissions to read/delete from SQS, put items in DynamoDB 'orders', and put objects in S3 'order-receipts'",
+      "Lambda function (Python 3.12) for GET /orders/{id}, with IAM permissions to read from DynamoDB 'orders'",
+      "CloudWatch Log Groups for each Lambda with 14 days retention"
+    ]
+  }

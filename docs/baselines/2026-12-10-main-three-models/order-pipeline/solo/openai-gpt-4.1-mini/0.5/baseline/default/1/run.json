@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 3,
+  "runId": "a4e87ce9-73f8-4178-9216-ddc01ca529bf",
+  "startedAtUtc": "2026-12-10T02:10:50.899Z",
+  "durationMs": 68273,
+  "profile": "solo",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 704,
+    "output": 2966,
+    "decodeMs": 20692
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 3,
+          "blockingCount": 3,
+          "durationMs": 36259
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 34,
+          "blockingCount": 0,
+          "durationMs": 5588
+        }
+      ],
+      "tokens": {
+        "input": 704,
+        "output": 2966,
+        "decodeMs": 20692
+      },
+      "blockingIssues": 3,
+      "advisoryIssues": 34,
+      "costUsd": 0.0050272,
+      "blocking": [
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 47,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. acl is deprecated. Use the aws_s3_bucket_acl resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 44,
+          "rule": "Argument is deprecated",
+          "message": "Argument is deprecated. lifecycle_rule is deprecated. Use the aws_s3_bucket_lifecycle_configuration resource instead."
+        },
+        {
+          "gate": "validate",
+          "file": "main.tf",
+          "line": 357,
+          "rule": "Unsupported argument",
+          "message": "Unsupported argument. An argument named \u0022stage_name\u0022 is not expected here."
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 28,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "AWS provider pinned to \u003E= 5.0.0",
+    "Default tags include Project",
+    "Lambdas use Python 3.12 runtime",
+    "SQS queue uses standard queue type",
+    "SQS DLQ configured with maxReceiveCount=3",
+    "DynamoDB table uses on-demand billing and hash key orderId",
+    "S3 bucket is private with all public access blocks enabled",
+    "Each Lambda has an IAM role with least privilege",
+    "Lambda logs retention set to 14 days",
+    "No VPC or NAT gateway added",
+    "REST API Gateway with POST /orders and GET /orders/{id}",
+    "SQS event source mapping for consumer Lambda"
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0050272
+}

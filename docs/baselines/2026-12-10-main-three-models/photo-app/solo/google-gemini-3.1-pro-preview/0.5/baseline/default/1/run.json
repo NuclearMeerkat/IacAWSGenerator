@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 3,
+  "runId": "44c35ac0-11ba-4323-9cbb-a7157091ba0f",
+  "startedAtUtc": "2026-12-10T10:50:20.896Z",
+  "durationMs": 77578,
+  "profile": "solo",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B9cafb50e7b88217b3bbfcf44d7f69eb2efb6e8ef",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "google/gemini-3.1-pro-preview",
+    "cheap": "google/gemini-3.1-pro-preview",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 548,
+    "output": 2501,
+    "decodeMs": 14574
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 32156
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 17,
+          "blockingCount": 0,
+          "durationMs": 5319
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 8176
+        }
+      ],
+      "tokens": {
+        "input": 548,
+        "output": 2501,
+        "decodeMs": 14574
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 17,
+      "costUsd": 0.031108
+    }
+  ],
+  "files": [
+    "main.tf",
+    "handler.py"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 1,
+      "aws_apigatewayv2_stage": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1
+    }
+  },
+  "assumptions": [
+    "Using S3 for storing uploaded photos.",
+    "Using DynamoDB for storing photo metadata and like counts.",
+    "Using AWS Lambda and API Gateway (HTTP API) to serve the backend API.",
+    "Using Python 3.9 for the Lambda runtime."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.031108
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 3,
+  "runId": "3d0ed896-bd6b-450e-93ff-301a44e92e71",
+  "startedAtUtc": "2026-12-10T09:49:24.271Z",
+  "durationMs": 221640,
+  "profile": "full",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B9cafb50e7b88217b3bbfcf44d7f69eb2efb6e8ef",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "google/gemini-3.1-pro-preview",
+    "cheap": "google/gemini-3.1-pro-preview",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "used"
+  },
+  "tokens": {
+    "input": 11437,
+    "output": 7086,
+    "decodeMs": 17886
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 59960
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 12,
+          "blockingCount": 0,
+          "durationMs": 5807
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5299
+        }
+      ],
+      "tokens": {
+        "input": 11437,
+        "output": 7086,
+        "decodeMs": 17886
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 12,
+      "costUsd": 0.107906,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 72850,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "handler.py (146 chars), main.tf (3256 chars)",
+          "answer": "Every gate passes this draft. Nothing has been submitted yet: answer with the files JSON.",
+          "ran": true
+        }
+      ]
+    }
+  ],
+  "files": [
+    "handler.py",
+    "main.tf"
+  ],
+  "resources": {
+    "count": 11,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1
+    }
+  },
+  "assumptions": [
+    "Using API Gateway v2 (HTTP API) with a default stage and auto-deployment.",
+    "The Lambda function will be granted an IAM role with AWSLambdaBasicExecutionRole for logging and an inline policy or specific attachment for dynamodb:PutItem, dynamodb:GetItem, etc., restricted to the \u0027notes\u0027 table.",
+    "DynamoDB table billing mode set to PAY_PER_REQUEST as requested.",
+    "Assuming placeholder Python code will be generated for the Lambda function."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.107906
+}

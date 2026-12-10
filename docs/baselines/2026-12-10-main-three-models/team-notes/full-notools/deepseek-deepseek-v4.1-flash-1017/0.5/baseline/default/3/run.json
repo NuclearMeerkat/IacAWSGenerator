@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 3,
+  "runId": "e87fac0f-7f8a-4f24-bd04-31947d9a5b79",
+  "startedAtUtc": "2026-12-10T01:50:37.460Z",
+  "durationMs": 118352,
+  "profile": "full",
+  "prompt": "For our team\u0027s internal notes tool, in eu-central-1: an HTTP API, not a REST API, with GET /health and POST /notes. One Python 3.12 Lambda serves both routes and saves each note to a DynamoDB table named notes with hash key noteId, billed per request. The Lambda may only read and write that table. Keep the Lambda\u0027s logs for 7 days.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 11262,
+    "output": 9847,
+    "decodeMs": 15621
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 36638
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 13,
+          "blockingCount": 0,
+          "durationMs": 5444
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5881
+        }
+      ],
+      "tokens": {
+        "input": 7838,
+        "output": 8184,
+        "decodeMs": 13179
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 13,
+      "costUsd": 0.0020571018
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3579
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 12,
+          "blockingCount": 0,
+          "durationMs": 5364
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 10801
+        }
+      ],
+      "tokens": {
+        "input": 3424,
+        "output": 1663,
+        "decodeMs": 2442
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 12,
+      "costUsd": 0.0005108532
+    }
+  ],
+  "files": [
+    "handler.py",
+    "main.tf"
+  ],
+  "resources": {
+    "count": 13,
+    "types": {
+      "aws_apigatewayv2_api": 1,
+      "aws_apigatewayv2_integration": 1,
+      "aws_apigatewayv2_route": 2,
+      "aws_apigatewayv2_stage": 1,
+      "aws_cloudwatch_log_group": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 2,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 2
+    }
+  },
+  "assumptions": [
+    "Load is internal: about 10k requests and 1 GB a month, since this is a team-internal notes tool.",
+    "A single Lambda function handles both routes, with API Gateway HTTP API routes GET /health and POST /notes integrated to it via AWS_PROXY payloads.",
+    "DynamoDB table notes uses noteId as its hash key, on-demand (PAY_PER_REQUEST) billing, in eu-central-1.",
+    "The Lambda execution role is scoped to read/write actions on the notes table and its indexes only, plus the CloudWatch Logs permissions needed to write its own log stream.",
+    "The Lambda\u0027s log group is created explicitly with 7-day retention so logs are not kept indefinitely.",
+    "No VPC, KMS key, NAT gateway, or code signing is added because the request does not ask for them.",
+    "Handler source for the two routes is included so the configuration has something to deploy; application logic is not checked by this tool."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0025679550
+}

@@ -1,0 +1,1 @@
+{"summary":"Build a backend for a mobile app that allows photo uploads, browsing, and liking, including storage, database, and API.","region":"us-east-1","usage":"small","resources":["S3 bucket for photo storage","DynamoDB for storing photo metadata and likes","API Gateway for API endpoints","Lambda functions for handling uploads, browsing, and likes"]}

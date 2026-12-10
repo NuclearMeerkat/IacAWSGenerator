@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 3,
+  "runId": "c8b18e5e-2138-4613-8c2a-ebfb27ccffae",
+  "startedAtUtc": "2026-12-10T00:32:36.287Z",
+  "durationMs": 258064,
+  "profile": "full",
+  "prompt": "We are launching a mobile app where people upload photos and other people can browse them and like them. Build the backend on AWS.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002Ba9fe09f4c1d5967efa8a894d3798c65d70bd2295",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "openai/gpt-4.1-mini",
+    "cheap": "openai/gpt-4.1-mini",
+    "provider": "openrouter",
+    "temperature": "1",
+    "functionCalling": "used"
+  },
+  "tokens": {
+    "input": 29173,
+    "output": 12181,
+    "decodeMs": 59227
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 4,
+          "blockingCount": 4,
+          "durationMs": 34219
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 18,
+          "blockingCount": 0,
+          "durationMs": 5429
+        }
+      ],
+      "tokens": {
+        "input": 5601,
+        "output": 5277,
+        "decodeMs": 16356
+      },
+      "blockingIssues": 4,
+      "advisoryIssues": 18,
+      "costUsd": 0.0106836,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 40294,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "main.tf (5465 chars)",
+          "answer": "These would fail the gates. Fix them, then answer with the files JSON:\r\n- main.tf:36 [Unsupported block type] Unsupported block type. Blocks of type \u0022public_access_block\u0022 are not expected here.",
+          "ran": true
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": false,
+          "issueCount": 1,
+          "blockingCount": 1,
+          "durationMs": 5343
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 18,
+          "blockingCount": 0,
+          "durationMs": 5490
+        }
+      ],
+      "tokens": {
+        "input": 5829,
+        "output": 2027,
+        "decodeMs": 16084
+      },
+      "blockingIssues": 1,
+      "advisoryIssues": 18,
+      "costUsd": 0.0055748
+    },
+    {
+      "index": 3,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 3662
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 18,
+          "blockingCount": 0,
+          "durationMs": 5457
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 5362
+        }
+      ],
+      "tokens": {
+        "input": 17743,
+        "output": 4877,
+        "decodeMs": 26787
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 18,
+      "costUsd": 0.0149004,
+      "toolCalls": {
+        "check": 1
+      },
+      "toolMs": 23092,
+      "toolLog": [
+        {
+          "tool": "check",
+          "input": "main.tf (5908 chars)",
+          "answer": "Every gate passes this draft. Nothing has been submitted yet: answer with the files JSON.",
+          "ran": true
+        }
+      ]
+    }
+  ],
+  "files": [
+    "main.tf"
+  ],
+  "resources": {
+    "count": 17,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 1,
+      "aws_api_gateway_method": 1,
+      "aws_api_gateway_resource": 1,
+      "aws_api_gateway_rest_api": 1,
+      "aws_cognito_user_pool": 1,
+      "aws_dynamodb_table": 1,
+      "aws_iam_policy": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy_attachment": 1,
+      "aws_lambda_function": 1,
+      "aws_lambda_permission": 1,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_acl": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_s3_bucket_server_side_encryption_configuration": 1,
+      "aws_s3_bucket_versioning": 1
+    }
+  },
+  "assumptions": [
+    "Decided without a person: region is us-east-1 for general availability and cost efficiency.",
+    "The usage is small, assuming typical launch traffic with about 1 million requests and 50 GB data per month.",
+    "Photos will be stored in an S3 bucket with public read for browsing and private write access for uploads.",
+    "A DynamoDB table will hold metadata about photos, likes, and user interactions for scalability and performance.",
+    "A Lambda function behind an API Gateway will handle application logic like uploads, browsing, and likes, enabling a serverless backend.",
+    "Cognito user pool will provide user authentication and authorization for the app.",
+    "No VPC, NAT gateway, or KMS keys are included as none were requested.",
+    "The lambda deployment package file \u0022lambda_deployment_package.zip\u0022 must be provided externally and is not part of this infrastructure tool.",
+    "Using aws_s3_bucket_acl, aws_s3_bucket_server_side_encryption_configuration, and aws_s3_bucket_versioning resource blocks instead of the deprecated inline arguments on aws_s3_bucket to manage ACL, encryption, and versioning respectively.",
+    "The argument \u0027stage_name\u0027 is not supported in \u0027aws_api_gateway_deployment\u0027 resource in AWS provider version 5.0\u002B, so it should be removed to pass validation."
+  ],
+  "outcome": "Succeeded",
+  "costUsd": 0.0311588
+}

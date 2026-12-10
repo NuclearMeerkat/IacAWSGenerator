@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 3,
+  "runId": "aaafaaba-7c7f-4475-b619-64ff6c997a9f",
+  "startedAtUtc": "2026-12-10T02:24:53.676Z",
+  "durationMs": 179022,
+  "profile": "trio",
+  "prompt": "Build the order backend for our public web shop in eu-central-1. Expect about 1 million requests a month. A REST API, not an HTTP API, exposes POST /orders and GET /orders/{id}. POST /orders is handled by a Python 3.12 Lambda that sends the order to an SQS queue named orders. A second Python 3.12 Lambda consumes that queue, writes each order to a DynamoDB table named orders with hash key orderId and on-demand billing, and stores a JSON receipt for the order in a private S3 bucket named order-receipts. A message that fails 3 times moves to a dead-letter queue named orders-dlq. GET /orders/{id} is served by a third Python 3.12 Lambda that reads the table. Each Lambda has its own IAM role with only the permissions it needs. Keep every Lambda\u0027s logs for 14 days. Do not add a VPC, a NAT gateway, a KMS key, or CloudFront.",
+  "security": "baseline",
+  "toolVersion": "1.0.0\u002B84b90958d1506185bb8a962f70110d0f1364e43e",
+  "tools": {
+    "terraform": "Terraform v1.16.6",
+    "checkov": "3.3.30"
+  },
+  "models": {
+    "strong": "deepseek/deepseek-v4.1-flash-1017",
+    "cheap": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "openrouter",
+    "temperature": "0.5",
+    "functionCalling": "off"
+  },
+  "tokens": {
+    "input": 8137,
+    "output": 25279,
+    "decodeMs": 22088
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "gates": [
+        {
+          "name": "validate",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 31798
+        },
+        {
+          "name": "checkov",
+          "passed": true,
+          "issueCount": 45,
+          "blockingCount": 0,
+          "durationMs": 5610
+        },
+        {
+          "name": "infracost",
+          "passed": true,
+          "issueCount": 0,
+          "blockingCount": 0,
+          "durationMs": 10061
+        }
+      ],
+      "tokens": {
+        "input": 8137,
+        "output": 25279,
+        "decodeMs": 22088
+      },
+      "blockingIssues": 0,
+      "advisoryIssues": 45,
+      "costUsd": 0.0055391271
+    }
+  ],
+  "files": [
+    "main.tf",
+    "handler_create.py",
+    "handler_consumer.py",
+    "handler_get.py"
+  ],
+  "resources": {
+    "count": 29,
+    "types": {
+      "aws_api_gateway_deployment": 1,
+      "aws_api_gateway_integration": 2,
+      "aws_api_gateway_method": 2,
+      "aws_api_gateway_resource": 2,
+      "aws_api_gateway_rest_api": 1,
+      "aws_api_gateway_stage": 1,
+      "aws_cloudwatch_log_group": 3,
+      "aws_dynamodb_table": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_lambda_event_source_mapping": 1,
+      "aws_lambda_function": 3,
+      "aws_lambda_permission": 2,
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_sqs_queue": 2
+    }
+  },
+  "assumptions": [
+    "Load is about 1 million requests and 50 GB a month, which is the small tier.",
+    "The orders queue and orders-dlq are standard SQS queues; the main queue uses a redrive policy with maxReceiveCount 3 to move failed messages to orders-dlq.",
+    "API Gateway REST API uses Lambda proxy integration for POST /orders and GET /orders/{id}, with the order id taken from the path parameter.",
+    "The DynamoDB table orders uses on-demand billing with orderId as the hash key and no range key.",
+    "The order-receipts bucket is private: public access block enabled, ACLs disabled, and no bucket policy granting public read.",
+    "Each Lambda gets its own IAM role scoped to what it touches: POST handler sends to the orders queue, consumer reads the queue and writes to DynamoDB and S3, GET handler reads the DynamoDB table.",
+    "Every Lambda has a CloudWatch log group with 14-day retention.",
+    "No VPC, NAT gateway, KMS key, or CloudFront distribution is created, as requested.",
+    "Lambda handler code is included only as a minimal placeholder so the infrastructure deploys; application logic is not checked."
+  ],
+  "outcome": "Emitted",
+  "costUsd": 0.0055391271
+}
