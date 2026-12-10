@@ -4,6 +4,10 @@
       "inputPerMillion": 0.0507,
       "outputPerMillion": 0.2028
     },
+    "google/gemini-3.1-pro-preview": {
+      "inputPerMillion": 2,
+      "outputPerMillion": 12
+    },
     "openai/gpt-4.1-mini": {
       "inputPerMillion": 0.4,
       "outputPerMillion": 1.6
