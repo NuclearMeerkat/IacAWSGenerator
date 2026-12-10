@@ -115,17 +115,20 @@ internal static class TerraformReply
             return new AgentResult(assumptions, Files: files, Tokens: tokens);
         }
 
-        var failure = $"The developer did not return a files JSON object. Its reply began: {Excerpt(text)} After the format retry it began: {Excerpt(repaired)}";
+        var failure = $"The developer did not return a files JSON object. Its reply: {Excerpt(text)} After the format retry: {Excerpt(repaired)}";
         return new AgentResult([], Tokens: tokens, Failed: true, FailureMessage: failure);
     }
 
-    /// <summary>How much of a reply is kept when it was not a files JSON object. Enough to tell prose from a truncated object.</summary>
+    /// <summary>How much of each end of a reply is kept when it was not a files JSON object.</summary>
     private const int ReplyExcerpt = 300;
 
     /// <summary>
-    /// The start of a reply, on one line. Kept because in the pilot six developer answers had no files
-    /// JSON and nothing recorded what they were instead.
+    /// The start and the end of a reply, on one line, with its length.
     /// </summary>
+    /// <remarks>
+    /// Both ends, because the start alone could not explain the pilot: a reply that began with a
+    /// well-formed files object was still rejected, and what made it invalid was after the object.
+    /// </remarks>
     private static string Excerpt(string text)
     {
         var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -134,7 +137,12 @@ internal static class TerraformReply
             return "(empty)";
         }
 
-        return "\"" + (line.Length <= ReplyExcerpt ? line : line[..ReplyExcerpt] + "…") + "\"";
+        if (line.Length <= 2 * ReplyExcerpt)
+        {
+            return "\"" + line + "\"";
+        }
+
+        return $"began \"{line[..ReplyExcerpt]}\" … ended \"{line[^ReplyExcerpt..]}\" ({text.Length} chars)";
     }
 
     private static bool TryRead(string text, out IReadOnlyList<GeneratedFile> files, out IReadOnlyList<string> assumptions)

@@ -78,4 +78,21 @@ public sealed class FormatRetryTests
         Assert.Equal("final\n", Assert.Single(result.Files!).Content);
         Assert.Equal(1, client.Calls);
     }
+
+    /// <summary>A long reply that starts as a valid files object was rejected for what came after it, so both ends are kept.</summary>
+    [Fact]
+    public async Task Developer_LongInvalidReply_FailureQuotesBothEnds()
+    {
+        var reply = """{"files":[{"path":"main.tf","content":"" """ + new string('x', 2000) + "\"}]} Here is a summary of what I built.";
+        var client = new ScriptedChatClient(reply, reply);
+        using var scope = AgentTestHost.Open(client);
+        var developer = scope.Profile("trio").Agents.Single(agent => agent.Role == AgentRole.Developer);
+
+        var result = await developer.RunAsync(new AgentContext(Prompt, true), CancellationToken.None);
+
+        Assert.True(result.Failed);
+        Assert.Contains("began \"{\"files\"", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("Here is a summary of what I built.\" (", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains($"({reply.Length} chars)", result.FailureMessage, StringComparison.Ordinal);
+    }
 }

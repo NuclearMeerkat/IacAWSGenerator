@@ -72,7 +72,7 @@ public sealed class OrchestratorAgentTests
         Assert.False(result.Declined);
     }
 
-    private const string Undecided = """{"assumptions":[],"questions":["Which database engine?"],"needsHuman":true,"requirements":{"summary":"choose a database"}}""";
+    private const string Undecided = """{"assumptions":["region is eu-central-1"],"questions":["Which database engine?"],"needsHuman":true,"requirements":{"summary":"choose a database"}}""";
 
     [Fact]
     public async Task RunAsync_AutoApproveNeedsHumanTwice_StopsForAPerson()
@@ -96,7 +96,7 @@ public sealed class OrchestratorAgentTests
         var interaction = new ScriptedInteraction();
         var client = new ScriptedChatClient(
             Undecided,
-            """{"assumptions":["Decided without a person: DynamoDB, because the request stores small records."],"questions":[],"needsHuman":false,"requirements":{"summary":"dynamodb"}}""");
+            """{"assumptions":["region is eu-central-1","DynamoDB, because the request stores small records."],"questions":[],"needsHuman":false,"requirements":{"summary":"dynamodb"}}""");
         var result = await RunAsync(client, interaction, autoApprove: true);
 
         Assert.Empty(interaction.Questions);
@@ -104,7 +104,30 @@ public sealed class OrchestratorAgentTests
         Assert.Contains("Which database engine?", client.Users[1], StringComparison.Ordinal);
         Assert.False(result.NeedsHuman);
         Assert.Contains("dynamodb", result.RequirementsJson, StringComparison.Ordinal);
-        Assert.Contains(result.Assumptions, assumption => assumption.StartsWith("Decided without a person:", StringComparison.Ordinal));
+        Assert.Contains("Decided without a person: DynamoDB, because the request stores small records.", result.Assumptions);
+        Assert.Contains("region is eu-central-1", result.Assumptions);
+    }
+
+    /// <summary>
+    /// The label is added by code, only to what the decide call added. When the prompt suggested the
+    /// phrase, the model put it on ordinary review decisions and the record could not tell them apart.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_SystemPrompt_DoesNotSuggestTheDecidedLabel()
+    {
+        var client = new ScriptedChatClient(Revised);
+        await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.DoesNotContain("Decided without a person", client.LastSystem!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_NoDecideCall_LabelsNothing()
+    {
+        var client = new ScriptedChatClient(Revised);
+        var result = await RunAsync(client, new ScriptedInteraction(), autoApprove: true);
+
+        Assert.DoesNotContain(result.Assumptions, assumption => assumption.Contains("Decided without a person", StringComparison.Ordinal));
     }
 
     [Fact]

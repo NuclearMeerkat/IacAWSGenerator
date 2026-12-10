@@ -9,6 +9,9 @@ namespace IacAgent.Plugins.Agents.Trio;
 internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedactionRule> rules, IUserInteraction interaction) : IAgent
 {
     private const int MaxClarificationRounds = 3;
+
+    /// <summary>Marks an assumption that came from the decide call in auto mode.</summary>
+    internal const string DecidedWithoutAPerson = "Decided without a person: ";
     private static readonly string[] TextPropertyNames = ["question", "text", "assumption", "message", "content"];
     private readonly string _prompt = ChatText.ReadPrompt("Orchestrator.md");
 
@@ -74,7 +77,7 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
         {
             var decided = await AskModelAsync(call, systemPrompt, BuildDecidePrompt(context, conversation, reply), cancellationToken).ConfigureAwait(false);
             tokens = tokens.Plus(decided.Tokens);
-            reply = decided.Reply ?? reply;
+            reply = decided.Reply is null ? reply : MarkDecided(reply, decided.Reply);
         }
 
         return Finish(context, reply, conversation, assumed, unanswered, tokens);
@@ -89,6 +92,22 @@ internal sealed class OrchestratorAgent(IModelRouter router, IEnumerable<IRedact
     /// over a missing archive and ended the run. A call has no history, so the decision it flagged is
     /// restated here.
     /// </remarks>
+    /// <summary>
+    /// Labels what the decide call added, so run.json shows when a decision was taken for want of a
+    /// person. The label is the host's, not the model's: when the prompt suggested the phrase, the
+    /// model put it on ordinary review decisions too, and the record could no longer tell them apart.
+    /// </summary>
+    private static OrchestratorReply MarkDecided(OrchestratorReply flagged, OrchestratorReply decided)
+    {
+        var earlier = flagged.Assumptions.ToHashSet(StringComparer.Ordinal);
+        var marked = decided.Assumptions
+            .Select(assumption => earlier.Contains(assumption) || assumption.StartsWith(DecidedWithoutAPerson, StringComparison.Ordinal)
+                ? assumption
+                : DecidedWithoutAPerson + assumption)
+            .ToList();
+        return decided with { Assumptions = marked };
+    }
+
     private static string BuildDecidePrompt(AgentContext context, IReadOnlyList<Exchange> conversation, OrchestratorReply flagged)
     {
         var builder = new StringBuilder(BuildFollowUpPrompt(context, conversation, finalRound: true));
