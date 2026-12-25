@@ -1,5 +1,6 @@
 bin/
 obj/
+DocsForMaster/
 .vs/
 .idea/
 *.user
@@ -15,3 +16,6 @@ bench/
 .terraform.lock.hcl
 desktop.ini
 Thumbs.db
+# Superseded baselines: kept on disk, not in the repository.
+docs/baselines/2026-12-07-upload-inbox/
+docs/baselines/2026-12-09-arms-smoke/
