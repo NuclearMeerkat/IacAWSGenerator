@@ -11,6 +11,8 @@ against the actual configuration a model wrote.
 
 ## `2026-12-07-upload-inbox/`
 
+> Kept on disk only. Since the main suite this run is no longer tracked in the repository (see `.gitignore`).
+
 Nine runs: three profiles (`solo`, `trio`, `full`) × three repeats of the `upload-inbox` task, all
 nine passing the gates. Run 7 December 2026, 22:05–23:21 UTC.
 
@@ -43,6 +45,8 @@ any change to the agents.
 ---
 
 ## `2026-12-09-arms-smoke/`
+
+> Kept on disk only. Since the main suite this run is no longer tracked in the repository (see `.gitignore`).
 
 Four runs on `hello-lambda`, one per arm, on the branch that rebuilt the agents. Run 9 December
 2026. **A harness check, not a result:** one run per arm, one task, one model, one temperature.
