@@ -6,7 +6,7 @@ using IacAgent.Core;
 
 namespace IacAgent.Plugins.Terraform;
 
-/// <summary>Runs a tool from PATH, including Windows batch shims such as checkov.cmd.</summary>
+/// <summary>Runs a tool from PATH on Windows, Linux and macOS, including Windows batch shims such as checkov.cmd.</summary>
 internal sealed class ProcessRunner : IProcessRunner
 {
     /// <inheritdoc />
@@ -137,7 +137,9 @@ internal sealed class ProcessRunner : IProcessRunner
             return;
         }
 
-        var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iacagent", "plugin-cache");
+        // Create, because on Linux the default option returns an empty string when ~/.local/share is missing.
+        var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
+        var cache = Path.Combine(localData, "iacagent", "plugin-cache");
         Directory.CreateDirectory(cache);
         startInfo.Environment["TF_PLUGIN_CACHE_DIR"] = cache;
     }
@@ -155,15 +157,14 @@ internal sealed class ProcessRunner : IProcessRunner
             return null;
         }
 
-        var extensions = Environment.GetEnvironmentVariable("PATHEXT")?.Split(';', StringSplitOptions.RemoveEmptyEntries)
-            ?? [".exe", ".cmd", ".bat"];
+        var extensions = ExecutableExtensions();
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var trimmed = directory.Trim();
             if (Path.HasExtension(fileName))
             {
                 var exact = Path.Combine(trimmed, fileName);
-                if (File.Exists(exact))
+                if (IsExecutable(exact))
                 {
                     return exact;
                 }
@@ -174,7 +175,7 @@ internal sealed class ProcessRunner : IProcessRunner
             foreach (var extension in extensions)
             {
                 var candidate = Path.Combine(trimmed, fileName + extension);
-                if (File.Exists(candidate))
+                if (IsExecutable(candidate))
                 {
                     return candidate;
                 }
@@ -182,6 +183,30 @@ internal sealed class ProcessRunner : IProcessRunner
         }
 
         return null;
+    }
+
+    /// <summary>Windows finds a command by its extension. Elsewhere the file name is the command.</summary>
+    private static string[] ExecutableExtensions()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return [string.Empty];
+        }
+
+        return Environment.GetEnvironmentVariable("PATHEXT")?.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            ?? [".exe", ".cmd", ".bat"];
+    }
+
+    /// <summary>Skips a file without an execute bit, as a shell does, so a later PATH entry can still match.</summary>
+    private static bool IsExecutable(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        const UnixFileMode AnyExecute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        return OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & AnyExecute) != 0;
     }
 
     private static string JoinCommand(string fileName, IReadOnlyList<string> arguments)

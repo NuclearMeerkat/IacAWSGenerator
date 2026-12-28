@@ -170,7 +170,7 @@ internal static class ProviderSchema
     private static string CachePath(string constraint, string? cacheRoot)
     {
         var root = cacheRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
             "iacagent",
             "schema");
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(constraint)))[..12];

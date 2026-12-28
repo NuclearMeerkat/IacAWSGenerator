@@ -211,7 +211,7 @@ OpenRouter base URL: `https://openrouter.ai/api/v1`. API key from env var `OPENR
 
 ```csharp
 public enum ModelTier { Strong, Cheap }
-public enum AgentRole { Orchestrator, Advisor, Developer, Reviewer } // the host runs agents by role, in this order
+public enum AgentRole { Orchestrator, Advisor, Developer, Reviewer } // reviewers run after the gates pass
 
 public interface IAgent
 {
@@ -221,11 +221,15 @@ public interface IAgent
 }
 
 public sealed record AgentContext(string Prompt, bool AutoApprove, string? RequirementsJson = null,
-    Artifact? Artifact = null, IReadOnlyList<GateResult>? GateResults = null);
+    Artifact? Artifact = null, IReadOnlyList<GateResult>? GateResults = null,
+    IReadOnlyList<string>? OtherFiles = null, string? DesignNotes = null, string? Brief = null,
+    ExistingConfiguration? Existing = null, IReadOnlyList<string>? Assumptions = null,
+    CostBreakdown? Cost = null, IReadOnlyList<GateIssue>? Advisory = null, IAgentTools? Tools = null);
 
 public sealed record AgentResult(IReadOnlyList<string> Assumptions, string? RequirementsJson = null,
     IReadOnlyList<GeneratedFile>? Files = null, string? Review = null, TokenCount? Tokens = null,
-    bool Failed = false, string? FailureMessage = null, bool NeedsHuman = false);
+    bool Failed = false, string? FailureMessage = null, bool NeedsHuman = false, bool RequestsRevision = false,
+    IReadOnlyDictionary<string, string>? Briefs = null, bool Declined = false);
 
 public interface IGate
 {
@@ -238,6 +242,8 @@ public interface IModelRouter
 {
     IChatClient GetClient(ModelTier tier);
     string GetModelId(ModelTier tier); // includes the strong-model fallback for the cheap tier
+    ChatOptions CreateChatOptions(); // temperature is null when the run sends none
+    decimal? EstimateCostUsd(string modelId, int inputTokens, int outputTokens); // null = no price
 }
 
 public interface IProcessRunner
@@ -251,22 +257,44 @@ public interface IRunRecorder
     Task WriteAsync(string outputDirectory, RunOutcome outcome, CancellationToken ct);
 }
 
+public interface IAgentTools // the host implements it; tools answer questions, gates decide
+{
+    IReadOnlyDictionary<string, int> Calls { get; }
+    long ElapsedMs { get; }
+    IReadOnlyList<ToolCallRecord> Log { get; }
+    IReadOnlyList<string> Available { get; }
+    ToolPolicy Policy { get; }
+    Task<ToolResult> CheckAsync(IReadOnlyList<GeneratedFile> draft, CancellationToken ct);
+    Task<ToolResult> ResourceSchemaAsync(string resourceType, string? attribute, CancellationToken ct);
+    Task<ToolResult> ReadProjectFileAsync(string relativePath, CancellationToken ct);
+}
+
 public interface IUserInteraction { Task<string?> AskAsync(string question, CancellationToken ct); } // null = must not prompt
 public interface IProfileDefinition { string Name { get; } PipelineProfile Build(IServiceProvider services); }
 public interface IRedactionRule { string Redact(string text); }
 
 public sealed record Artifact(string Directory, IReadOnlyList<GeneratedFile> Files);
 public sealed record GeneratedFile(string RelativePath, string Content);
-public sealed record GateIssue(string File, int? Line, string RuleId, string Severity, string Message);
+public sealed record ExistingConfiguration(IReadOnlyList<string> Files, IReadOnlyList<string> Resources, IReadOnlyList<string> Named);
+public sealed record CostLine(string Address, decimal MonthlyUsd);
+public sealed record CostBreakdown(decimal? MonthlyUsd, IReadOnlyList<CostLine> Lines, IReadOnlyList<string> UnpricedTypes);
+public sealed record GateIssue(string File, int? Line, string RuleId, string Severity, string Message, bool IsBlocking = true, bool IsSuppressed = false);
 public sealed record GateResult(string GateName, bool Passed, IReadOnlyList<GateIssue> Issues);
-public sealed record GateSummary(string Name, bool Passed, int IssueCount);
-public sealed record IterationRecord(int Index, IReadOnlyList<GateSummary> Gates, TokenCount Tokens);
-public sealed record TokenCount(int Input, int Output);
+public sealed record GateSummary(string Name, bool Passed, int IssueCount, int BlockingCount, long DurationMs = 0);
+public sealed record IterationRecord(int Index, IReadOnlyList<GateSummary> Gates, TokenCount Tokens,
+    IReadOnlyDictionary<string, int>? ToolCalls = null, long ToolMs = 0, IReadOnlyList<ToolCallRecord>? ToolLog = null,
+    string? DeveloperFailure = null, IReadOnlyList<GateResult>? Results = null);
+public sealed record TokenCount(int Input, int Output, decimal? CostUsd = null, long DecodeMs = 0);
+public sealed record ToolCallRecord(string Tool, string Input, string Answer, bool Ran);
+public sealed record ToolResult(string Text, bool Ran);
+public sealed record ToolLimit(string Tool, int MaxCalls);
+public sealed record ToolPolicy(IReadOnlyList<ToolLimit> Limits, int MaxTotalMs);
 public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
 public sealed record LoopPolicy(int MaxRepairIterations = 3, int? MaxTotalTokens = null);
 public sealed record PipelineProfile(string Name, IReadOnlyList<IAgent> Agents, LoopPolicy Loop); // gates are NOT part of the profile
-public enum RunOutcome { Succeeded, GateFailed, BudgetExceeded, NeedsHuman, ConfigError }
+public enum RunOutcome { Succeeded, Emitted, Declined, GateFailed, BudgetExceeded, NeedsHuman, ConfigError, Error, Cancelled }
 public static class KnownGateRules { public const string BudgetExceeded = "budget-exceeded"; }
+public static class KnownGates { /* Validate, Checkov, Infracost, Orchestrator, Developer */ }
 ```
 
 Gates are registered with DI as `IEnumerable<IGate>` and executed by the host. A profile cannot add, remove, or reorder them.
@@ -304,14 +332,14 @@ Interactive questions (Spectre.Console prompts) MUST be skipped when `--auto-app
 
 1. Load config and select the profile.
 2. **Orchestrator** agents turn the prompt into structured requirements (JSON). They may ask clarifying questions unless `--auto-approve` is set or input is not a terminal. Each answer is sent back, and the model rewrites the requirements. An answer that asks for advice gets at most three sentences and one confirming question. The dialogue stops when nothing is open, every answer in a round is empty, prompting is impossible, or after 3 follow-up rounds. The last round tells the model to choose defaults. If an orchestrator fails, the run stops with `GateFailed` and `escalation.md`.
-3. **Advisor** agents (full profile: Architect, FinOps) add design notes once.
+3. **Advisor** agents (full profile: Architect) add design notes once.
 4. **Developer** produces Terraform files as JSON: `{"files":[{"path":"main.tf","content":"..."}]}`. Parse strictly; if the JSON is invalid, ask the model once to fix the format, then fail the iteration.
 5. Files are written to the working directory. On a repair, returned files are merged over the previous set by path.
 6. The host runs all gates in `Order`:
    1. `validate` (10): `terraform fmt -check -recursive`, `terraform init -backend=false -input=false`, `terraform validate -json`
    2. `checkov` (20): `checkov -d . --framework terraform -o json --quiet`
    3. `infracost` (30): only when `--budget` is set; compares the monthly estimate with the budget
-7. If every gate passes, the **Reviewer** agent (trio/full) summarizes the advisory findings into `review.md`. It does not decide pass or fail.
+7. If every gate passes, the **Reviewer** agents (trio: SecurityReviewer; full: also FinOps) write `review.md`. They do not decide pass or fail. They may request one revision; a revision that fails a gate is discarded.
 8. If a gate fails and iterations remain, send the Developer **only**: the blocking issues and the content of the files that contain them. Then go to step 5.
 9. Stop when: gates pass, the repair limit is reached, the same set of blocking issues appears twice in a row, or the token limit is hit. On stop without success, write `escalation.md` listing the remaining issues and the last attempt.
 10. Always write `run.json`, also when an exception or cancellation ends the run (plan step 1).
@@ -330,7 +358,7 @@ Interactive questions (Spectre.Console prompts) MUST be skipped when `--auto-app
 |---|---|
 | `solo` | One Developer agent with a combined prompt (requirements and security hints) |
 | `trio` | Orchestrator, Developer, SecurityReviewer (default) |
-| `full` | Orchestrator, Architect, FinOps explainer, Developer, SecurityReviewer |
+| `full` | Orchestrator, Architect, Developer, then SecurityReviewer and FinOps explainer as reviewers |
 
 Each profile is an `IProfileDefinition` class. `ProfileCatalog` finds registered definitions by name.
 
@@ -352,7 +380,7 @@ Each profile is an `IProfileDefinition` class. `ProfileCatalog` finds registered
 
 ### run.json
 
-Written to the output directory on every run. The schema is documented in `docs/run-json.md`; keep that file in sync with every change to `RunDocuments.cs`. Plan steps 5–7 add fields and bump `schemaVersion` to `2`.
+Written to the output directory on every run. The schema is documented in `docs/run-json.md`; keep that file in sync with every change to `RunDocuments.cs`. The current `schemaVersion` is `3`.
 
 ---
 
@@ -376,7 +404,7 @@ The Phase 0 attempt is in `docs/aot-notes.md` (blocked by a missing C++ linker).
 
 ## 10. Current state
 
-Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `feat/agent-context`, not yet on `main`. 501 tests pass, the build has no warnings, and `dotnet format` is clean.
+Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `main`. 502 tests pass on Linux with Terraform and Checkov on `PATH` (without them, 3 integration tests are skipped), the build has no warnings, and `dotnet format` is clean.
 
 Working:
 

@@ -92,7 +92,12 @@ internal static class ConfigurationReader
             yield return directory;
         }
 
-        foreach (var child in Directory.EnumerateDirectories(directory))
+        // Sorted, because Linux lists folders in no fixed order and the position is what a user picks
+        // by number and what auto-approve takes first.
+        var children = Directory.EnumerateDirectories(directory)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(path => path, StringComparer.Ordinal);
+        foreach (var child in children)
         {
             var name = Path.GetFileName(child);
             if (Skipped.Contains(name, StringComparer.OrdinalIgnoreCase))
