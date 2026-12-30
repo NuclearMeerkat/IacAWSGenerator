@@ -110,15 +110,15 @@ internal static class CliCommands
         var command = new Command("generate", "Run a profile, the gates, and write run.json.");
         command.Arguments.Add(new Argument<string>("prompt") { Description = "What to generate. Omit it when using --fix.", Arity = ArgumentArity.ZeroOrOne });
         command.Options.Add(new Option<string>("--fix") { Description = "Act on a finding id from the last analyse, such as F2." });
-        command.Options.Add(new Option<string>("--profile") { Description = "Profile name. Defaults to trio." });
+        command.Options.Add(new Option<string>("--profile") { Description = $"Profile name. Defaults to {RunSettings.DefaultProfile}." });
         command.Options.Add(new Option<string>("--out") { Description = "Output directory. Defaults to ./out." });
-        command.Options.Add(new Option<string>("--model-strong") { Description = "Strong-tier model id." });
+        command.Options.Add(new Option<string>("--model-strong") { Description = $"Strong-tier model id. Defaults to {RunSettings.DefaultModel} on OpenRouter." });
         command.Options.Add(new Option<string>("--model-cheap") { Description = "Cheap-tier model id." });
         command.Options.Add(new Option<string>("--endpoint") { Description = "Local model server. Omit this to use OpenRouter." });
         command.Options.Add(new Option<int>("--max-retries") { Description = "Repair limit. Uses the profile value when omitted." });
         command.Options.Add(new Option<int>("--max-tokens") { Description = "Token limit for the run. Uses the profile value when omitted." });
         command.Options.Add(new Option<string>("--security") { Description = "Checkov policy: baseline or strict. Defaults to baseline." });
-        command.Options.Add(new Option<string>("--temperature") { Description = "Model temperature from 0 to 2, or none. Defaults to 0.2." });
+        command.Options.Add(new Option<string>("--temperature") { Description = $"Model temperature from 0 to 2, or none. Defaults to {RunSettings.DefaultTemperature}." });
         command.Options.Add(new Option<string>("--budget") { Description = "Maximum estimated cost in USD per month." });
         command.Options.Add(new Option<bool>("--auto-approve") { Description = "Skip interactive questions." });
         command.Options.Add(new Option<bool>("--tools") { Description = "Let the agents run the checkers themselves while drafting. The gates still decide." });
@@ -145,7 +145,7 @@ internal static class CliCommands
         var command = new Command("analyse", "Read the Terraform in a directory and explain it. Writes no Terraform.");
         command.Arguments.Add(new Argument<string>("question") { Description = "What you want to know. Optional.", Arity = ArgumentArity.ZeroOrOne });
         command.Options.Add(new Option<string>("--out") { Description = "Directory to read. Defaults to the current one." });
-        command.Options.Add(new Option<string>("--model-strong") { Description = "Strong-tier model id." });
+        command.Options.Add(new Option<string>("--model-strong") { Description = $"Strong-tier model id. Defaults to {RunSettings.DefaultModel} on OpenRouter." });
         command.Options.Add(new Option<string>("--model-cheap") { Description = "Cheap-tier model id." });
         command.Options.Add(new Option<string>("--endpoint") { Description = "Local model server. Omit this to use OpenRouter." });
         command.SetAction((parseResult, cancellationToken) => analyse(parseResult, cancellationToken));

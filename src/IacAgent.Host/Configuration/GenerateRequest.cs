@@ -25,7 +25,7 @@ public sealed record GenerateRequest(
     bool Verbose = false,
     string Security = "baseline",
     string ToolVersion = "",
-    string Temperature = "0.2")
+    string Temperature = RunSettings.DefaultTemperature)
 {
     /// <summary>Gets the tool budget for this run. Off unless asked for.</summary>
     public ToolPolicy Tools { get; init; } = ToolPolicy.Off;

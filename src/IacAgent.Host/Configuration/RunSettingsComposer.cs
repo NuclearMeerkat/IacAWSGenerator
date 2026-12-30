@@ -18,17 +18,19 @@ public static class RunSettingsComposer
             budget = parsed;
         }
 
+        var endpoint = FirstText(command.Endpoint, environment.Endpoint, file.Endpoint);
         return new RunSettings
         {
-            Profile = FirstText(command.Profile, environment.Profile, file.Profile) ?? "trio",
+            Profile = FirstText(command.Profile, environment.Profile, file.Profile) ?? RunSettings.DefaultProfile,
             OutputDirectory = FirstText(command.OutputDirectory, environment.OutputDirectory, file.OutputDirectory) ?? "./out",
-            ModelStrong = FirstText(command.ModelStrong, environment.ModelStrong, file.ModelStrong),
+            ModelStrong = FirstText(command.ModelStrong, environment.ModelStrong, file.ModelStrong)
+                ?? (endpoint is null ? RunSettings.DefaultModel : null),
             ModelCheap = FirstText(command.ModelCheap, environment.ModelCheap, file.ModelCheap),
-            Endpoint = FirstText(command.Endpoint, environment.Endpoint, file.Endpoint),
+            Endpoint = endpoint,
             MaxRepairIterations = command.MaxRepairIterations ?? environment.MaxRepairIterations ?? file.MaxRepairIterations,
             MaxTotalTokens = command.MaxTotalTokens ?? environment.MaxTotalTokens ?? file.MaxTotalTokens,
             Security = NormalizeSecurity(FirstText(command.Security, environment.Security, file.Security)) ?? "baseline",
-            Temperature = FirstText(command.Temperature, environment.Temperature, file.Temperature) ?? "0.2",
+            Temperature = FirstText(command.Temperature, environment.Temperature, file.Temperature) ?? RunSettings.DefaultTemperature,
             AutoApprove = command.AutoApprove ?? environment.AutoApprove ?? file.AutoApprove ?? false,
             Tools = command.Tools ?? environment.Tools ?? file.Tools ?? false,
             Ungated = command.Ungated ?? environment.Ungated ?? file.Ungated ?? false,

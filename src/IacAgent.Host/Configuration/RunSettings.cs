@@ -3,13 +3,25 @@
 /// <summary>The settings for one invocation after command flags, environment variables, and iacagent.json are combined.</summary>
 public sealed record RunSettings
 {
+    /// <summary>
+    /// The model used when none is configured: the cheapest one that passed the gates reliably in
+    /// <c>benchmarks/README.md</c>. An OpenRouter id, so it does not apply to a local endpoint.
+    /// </summary>
+    public const string DefaultModel = "deepseek/deepseek-v4.1-flash-1017";
+
+    /// <summary>The profile used when none is configured. The gated full team had the most valid runs in the benchmark.</summary>
+    public const string DefaultProfile = "full";
+
+    /// <summary>The temperature used when none is configured. The published benchmark ran at this value.</summary>
+    public const string DefaultTemperature = "0.5";
+
     /// <summary>Gets the profile name.</summary>
     public required string Profile { get; init; }
 
     /// <summary>Gets the output directory.</summary>
     public required string OutputDirectory { get; init; }
 
-    /// <summary>Gets the strong-tier model id.</summary>
+    /// <summary>Gets the strong-tier model id. Null only for a local endpoint with no model named.</summary>
     public string? ModelStrong { get; init; }
 
     /// <summary>Gets the cheap-tier model id.</summary>
@@ -31,7 +43,7 @@ public sealed record RunSettings
     public string ToolVersion { get; init; } = "";
 
     /// <summary>Gets the temperature text: a number from 0 to 2, or <c>none</c>.</summary>
-    public string Temperature { get; init; } = "0.2";
+    public string Temperature { get; init; } = DefaultTemperature;
 
     /// <summary>Gets whether interactive questions are skipped.</summary>
     public bool AutoApprove { get; init; }
