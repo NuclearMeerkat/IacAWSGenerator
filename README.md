@@ -12,9 +12,9 @@ Built on .NET 10 as a core with plugins: a new agent, gate, profile, model provi
 
    | Order | Gate | Checks |
    |---|---|---|
-   | 10 | validate | `terraform fmt`, `init -backend=false`, `validate` |
-   | 20 | Checkov | security; only rules on the blocking list stop a run |
-   | 30 | Infracost | estimated monthly cost against `--budget` (only when a budget is set) |
+   | 1 | validate | `terraform fmt`, `init -backend=false`, `validate` |
+   | 2 | Checkov | security; only rules on the blocking list stop a run |
+   | 3 | Infracost | estimated monthly cost against `--budget` (only when a budget is set) |
 
    When a local `terraform.tfstate` exists, the host also builds a plan without contacting AWS and blocks any change that destroys or replaces an existing resource.
 4. **Repair loop.** On a blocking finding the developer gets only those findings and the files that contain them, and tries again, up to the repair limit (3 by default). The same finding twice in a row stops the loop early.
