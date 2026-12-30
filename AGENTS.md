@@ -2,11 +2,7 @@
 
 Instructions for the AI coding assistant working on this repository. Read this whole file before writing code. Follow it literally. When something is unclear or missing, ask the user instead of guessing.
 
-The file has three parts:
-
-- **Sections 1–9: the product and the rules.** These stay true for every task.
-- **Section 10: the current state.** What already exists and works.
-- **Section 11: the plan.** The next steps, in order. Work through them one at a time.
+Known problems and planned work are in `BACKLOG.md`. Do not start an item without asking.
 
 ---
 
@@ -16,11 +12,7 @@ The file has three parts:
 
 Core idea: **the LLM proposes, the gates decide.** Agents write and repair code. Gates (formatting, validation, security scan, cost check) are ordinary tools that no agent setup can skip.
 
-This is also a master's thesis project. The research question is:
-
-> When the gates are fixed and cannot be bypassed, does a multi-agent setup (trio, full) produce better Terraform than a single agent (solo), and at what cost in tokens, money, and time?
-
-To answer it, the tool records data about every run (`run.json`) and will get a benchmark runner (section 11, step 12) that runs a suite of prompts across profiles, models, and temperatures. "Better" means: passes the gates, has no blocking security findings, stays within budget, and does **not over-engineer** (no resources the prompt did not ask for).
+The tool records data about every run (`run.json`) and has a benchmark runner (`bench`) that compares profiles, models, and temperatures. The question it answers: does a multi-agent setup produce better Terraform than a single agent, and at what cost in tokens, money, and time? "Better" means: passes the gates, has no blocking security findings, stays within budget, and does **not over-engineer** (no resources the prompt did not ask for). Results are in `benchmarks/README.md`.
 
 ### Decisions already made (do not change without asking)
 
@@ -33,12 +25,11 @@ To answer it, the tool records data about every run (`run.json`) and will get a 
 | LLM abstraction | `Microsoft.Extensions.AI` (`IChatClient`). Do NOT use Semantic Kernel. |
 | Agent orchestration | Our own small orchestrator. Do NOT add an agent framework unless the user asks. |
 | CLI | `System.CommandLine` + `Spectre.Console` |
-| Native AOT | Optional goal, not required. Do not break the normal build for it. See section 9. |
 | Tools used by gates | `terraform`, `checkov`, `infracost` (all free) |
 | Safety | The tool never runs `terraform apply` or `terraform destroy`. |
 | Security policy | Checkov findings are **blocking** or **advisory**. The host-owned policy decides, not Checkov's severity (free Checkov leaves severity empty). Levels: `baseline` (default, a short list of blocking checks) and `strict` (every failed check blocks except a skip list). See section 7. |
 | Over-engineering | A blocking check must be fixable by changing an attribute of an existing resource. Checks that can only be fixed by adding infrastructure (VPC, KMS key, code signing, DLQ, X-Ray) are advisory under `baseline`. |
-| Temperature | Configurable per run and recorded in `run.json`. Default `0.2`. It is also a benchmark variable. |
+| Temperature | Configurable per run and recorded in `run.json`. Default `0.5`. It is also a benchmark variable. |
 
 ---
 
@@ -51,7 +42,7 @@ You MUST:
 3. Put every external effect (running a process, calling a model, reading the environment) behind an interface so it can be faked in tests.
 4. Write a unit test for every agent, gate, and parser you add or change. Agents are tested with a fake `IChatClient`.
 5. Run `dotnet build`, `dotnet test`, and `dotnet format --verify-no-changes` after every change set and fix failures before moving on.
-6. Keep each step small and finish it: one plan step at a time, working and tested before the next.
+6. Keep each change small and finish it: working and tested before the next.
 7. Read secrets only from environment variables. Redact them from prompts, logs, `run.json`, `escalation.md`, and `review.md`.
 8. Verify NuGet package names and current stable versions before adding a dependency. Do not invent package names or versions.
 9. Verify every Checkov check ID you put in code against the installed Checkov (`checkov --list --framework terraform`). Do not write check IDs from memory.
@@ -64,7 +55,7 @@ You MUST NOT:
 4. Pass whole Terraform projects between agents when a diff or the failing files are enough (see section 7).
 5. Let the retry loop run without limits.
 6. Rewrite or reformat files you were not asked to change.
-7. Hard-code model names. They come from configuration.
+7. Hard-code model names. They come from configuration. The one exception is the default, `RunSettings.DefaultModel`.
 8. Let generated code weaken a gate. Inline `checkov:skip` comments written by a model do not suppress a blocking check.
 
 ---
@@ -175,13 +166,12 @@ tests/
   IacAgent.Plugins.Agents.Tests/
   IacAgent.Plugins.Gates.Tests/
   fixtures/                    small Terraform projects
-spikes/IacAgent.Spike/         Phase 0 probe; not part of the solution
-docs/
-  run-json.md                  schema of run.json
-  aot-notes.md                 Native AOT result
-  observations.md              findings from real runs (for the thesis)
-  backlog.md                   real findings deliberately deferred; do not start before measurement is trustworthy
+benchmarks/
+  README.md                    results, method, and suite reference
+  *.json                       suite files; tests load some of them
+  results/                     data behind the published results, with example runs
 AGENTS.md
+BACKLOG.md                     known problems and ideas
 README.md
 ```
 
@@ -207,7 +197,7 @@ OpenRouter base URL: `https://openrouter.ai/api/v1`. API key from env var `OPENR
 
 ## 5. Core contracts (as they are now)
 
-`IacAgent.Core` contains these types. Section 11 changes some of them; each such change is listed in its step.
+`IacAgent.Core` contains these types. Update this list when one changes.
 
 ```csharp
 public enum ModelTier { Strong, Cheap }
@@ -305,22 +295,20 @@ Gates are registered with DI as `IEnumerable<IGate>` and executed by the host. A
 
 Executable name: `iacagent`.
 
-| Command | Status | Behavior |
-|---|---|---|
-| `iacagent generate "<prompt>"` | done | Runs the profile pipeline, writes Terraform files to `--out` (default `./out`). |
-| `iacagent doctor` | done | Checks `terraform`, `checkov`, `infracost`, the API key, and the model endpoint. Prints a fix for each problem. Exit code 20 if something required is missing. |
-| `iacagent review --plan plan.json [--source dir]` | done | Reads `terraform show -json` output, redacts secrets, runs Checkov on the source, asks the cheap model to explain findings. |
-| `iacagent bench --suite <file>` | plan step 12 | Runs a benchmark suite and writes one CSV row per run. |
+| Command | Behavior |
+|---|---|
+| `generate "<prompt>"` | Runs the profile pipeline and writes Terraform files to `--out` (default `./out`). `--fix <id>` acts on one finding from the last `analyse`. |
+| `analyse ["<question>"]` | Runs the gates in report mode on existing Terraform and explains the findings. Has no developer agent, so it cannot write Terraform. |
+| `init` | Reads existing Terraform and prepares `.iacagent/`. Calls no model. |
+| `review --plan <file> [--source <dir>]` | Reads `terraform show -json` output, redacts secrets, runs Checkov on the source, asks the cheap model to explain the findings. |
+| `doctor` | Checks the tools, the API key, and the model endpoint, and prints a fix for each problem. Makes one short paid call to check that the strong model calls tools. |
+| `bench --suite <file> [--resume <folder>]` | Runs a benchmark suite and writes one CSV row per run. |
 
-`generate` options (existing): `--profile solo|trio|full` (default `trio`), `--out <dir>`, `--model-strong <id>`, `--model-cheap <id>`, `--endpoint <url>`, `--budget <usd-per-month>`, `--max-retries <n>`, `--auto-approve`, `--verbose`.
-
-`generate` options added by the plan: `--security baseline|strict` (step 5), `--temperature <0..2>` (step 7), `--max-tokens <n>` (step 2).
+The flags, environment variables, and exit codes are listed in `README.md`. When you change one, update `README.md` in the same change.
 
 Ollama is detected when the endpoint port is `11434` or the host name contains `ollama` (`ModelRouter.IsOllama`).
 
 Configuration precedence: CLI flags > environment variables (`IACAGENT_*`) > `iacagent.json` in the current directory. The API key is read only from `OPENROUTER_API_KEY`.
-
-Exit codes: `0` success, `10` gate failure after retries, `11` budget exceeded, `12` needs human decision, `20` configuration or missing prerequisite, `1` unexpected error.
 
 Interactive questions (Spectre.Console prompts) MUST be skipped when `--auto-approve` is set or when input is not a terminal.
 
@@ -336,15 +324,15 @@ Interactive questions (Spectre.Console prompts) MUST be skipped when `--auto-app
 4. **Developer** produces Terraform files as JSON: `{"files":[{"path":"main.tf","content":"..."}]}`. Parse strictly; if the JSON is invalid, ask the model once to fix the format, then fail the iteration.
 5. Files are written to the working directory. On a repair, returned files are merged over the previous set by path.
 6. The host runs all gates in `Order`:
-   1. `validate` (10): `terraform fmt -check -recursive`, `terraform init -backend=false -input=false`, `terraform validate -json`
+   1. `validate` (10): `terraform fmt -recursive` (rewrites the files, so formatting never costs a repair), `terraform init -backend=false -input=false`, `terraform validate -json`
    2. `checkov` (20): `checkov -d . --framework terraform -o json --quiet`
    3. `infracost` (30): only when `--budget` is set; compares the monthly estimate with the budget
 7. If every gate passes, the **Reviewer** agents (trio: SecurityReviewer; full: also FinOps) write `review.md`. They do not decide pass or fail. They may request one revision; a revision that fails a gate is discarded.
 8. If a gate fails and iterations remain, send the Developer **only**: the blocking issues and the content of the files that contain them. Then go to step 5.
 9. Stop when: gates pass, the repair limit is reached, the same set of blocking issues appears twice in a row, or the token limit is hit. On stop without success, write `escalation.md` listing the remaining issues and the last attempt.
-10. Always write `run.json`, also when an exception or cancellation ends the run (plan step 1).
+10. Always write `run.json`, also when an exception or cancellation ends the run.
 
-### Security policy (target design, plan step 5)
+### Security policy
 
 - Checkov always scans everything. Every failed check is returned as a `GateIssue`. The policy marks each issue `IsBlocking` true or false.
 - `baseline` (default): an issue blocks only if its check ID is in `CheckovOptions.BlockingChecks`. The default list contains only checks that are a clear security hole **and** can be fixed by changing an attribute of an existing resource: admin ports (SSH, RDP, database ports) open to `0.0.0.0/0`, IAM policies with `*:*`, public S3 ACLs or policies, unencrypted storage where encryption is a flag, publicly accessible databases.
@@ -357,8 +345,8 @@ Interactive questions (Spectre.Console prompts) MUST be skipped when `--auto-app
 | Profile | Agents |
 |---|---|
 | `solo` | One Developer agent with a combined prompt (requirements and security hints) |
-| `trio` | Orchestrator, Developer, SecurityReviewer (default) |
-| `full` | Orchestrator, Architect, Developer, then SecurityReviewer and FinOps explainer as reviewers |
+| `trio` | Orchestrator, Developer, SecurityReviewer |
+| `full` | Orchestrator, Architect, Developer, then SecurityReviewer and FinOps explainer as reviewers (default) |
 
 Each profile is an `IProfileDefinition` class. `ProfileCatalog` finds registered definitions by name.
 
@@ -380,7 +368,7 @@ Each profile is an `IProfileDefinition` class. `ProfileCatalog` finds registered
 
 ### run.json
 
-Written to the output directory on every run. The schema is documented in `docs/run-json.md`; keep that file in sync with every change to `RunDocuments.cs`. The current `schemaVersion` is `3`.
+Written to the output directory on every run. `RunDocuments.cs` defines it; `README.md` summarises it for users. The current `schemaVersion` is `3`.
 
 ---
 
@@ -392,299 +380,18 @@ Written to the output directory on every run. The schema is documented in `docs/
 - **Host:** tested with fake agents and fake gates: retry limit, repeated-issue stop, token limit, escalation file, `run.json` content, error handling.
 - **Snapshots:** use `Verify` for the `run.json` shape and generated file lists.
 - **Fixtures:** `tests/fixtures/` has `valid/`, `invalid-syntax/`, and `insecure/` projects.
-- A step is not done until `dotnet build`, `dotnet test`, and `dotnet format --verify-no-changes` pass.
+- A change is not done until `dotnet build`, `dotnet test`, and `dotnet format --verify-no-changes` pass.
 
 ---
 
-## 9. Native AOT (optional)
-
-The Phase 0 attempt is in `docs/aot-notes.md` (blocked by a missing C++ linker). Do not change the design to force AOT. Keep using `System.Text.Json` source-generated contexts for our own types (`RunJsonContext`).
-
----
-
-## 10. Current state
-
-Steps 0–13 of section 11 are done. After them, the agent workflow was redesigned in `docs/agent-plan.md`: the spine (steps 1–6), agent tools, the four-arm comparison, and the eleven follow-up items are all done. That work is on `main`. 502 tests pass on Linux with Terraform and Checkov on `PATH` (without them, 3 integration tests are skipped), the build has no warnings, and `dotnet format` is clean.
-
-Working:
-
-- Commands: `generate` (including `--fix <id>`), `init`, `analyse`, `review`, `bench`, and `doctor`. `doctor` makes one short paid call to check that the strong model calls tools.
-- Profiles `solo`, `trio`, `full`, and `analyse` (no developer). Gates are validate, Checkov (`baseline` or `strict`), and Infracost when `--budget` is set. Trivy is held out: it never reaches the developer and is used only for scoring and, on `checkov+trivy` suites, for the security reviewer.
-- The project context lives in `.iacagent/`. Pre-existing Terraform is a frozen snapshot with ownership rules, and every run is archived under `.iacagent/runs/<runId>/`.
-- Reviewers run after a passing attempt and may request one revision. A revision that fails a gate is discarded.
-- `run.json` schema version 3. Outcomes include `Emitted` (`--ungated`) and `Declined` (exit 13, the request is not AWS infrastructure).
-- Benchmark arms: solo ungated, trio ungated, full without tools, full with tools. Suites are in `benchmarks/`; `separating-suite.json` holds the harder tasks. `results.csv` reports `monthlyFixedUsd` (standing charge) and `monthlyLoadUsd` (small reference load) separately.
-
-Still open:
-
-- The first full four-arm comparison ran on 10 December (108 runs, three models): see `docs/baselines/2026-12-10-main-three-models/`. Open: whether Terraform deprecation warnings should block the validate gate.
-- Deferred findings are in `docs/backlog.md`.
-- Native AOT is blocked by a missing C++ linker. See `docs/aot-notes.md`.
-- Prices: `openai/gpt-4.1-mini` $0.40 input and $1.60 output per million tokens (OpenRouter, 1 Dec 2026); DeepSeek V4.1 Flash $0.0507 and $0.2028 (15 Nov 2026); `google/gemini-3.1-pro-preview` $2 and $12 below 200k prompt tokens (OpenRouter, 10 Dec 2026). Cached input is not priced separately. Every task has a budget, so Infracost must be logged in.
-
----
-
-## 11. The plan
-
-### How to work through the plan
-
-- Do the steps in order. Do not start a step before the previous one is done.
-- Before each step, write a short plan (3 to 7 lines) in the chat.
-- After each step: `dotnet build`, `dotnet test`, `dotnet format --verify-no-changes`, then one commit with a clear message (`fix:`, `feat:`, `refactor:`, `test:`, `docs:`).
-- Report in 2 to 3 lines what works and what is not done.
-- Reread your diff before committing and remove anything not needed.
-- When a step says **Ask the user**, stop and ask before writing code for that part.
-- When you change `run.json`, update `docs/run-json.md` in the same commit.
-- When you change a flag, update `README.md` in the same commit.
-
----
-
-### Step 0 — Housekeeping
-
-**Goal:** required docs are tracked; the baseline is green.
-
-1. Remove the `docs/` line from `.gitignore`. Commit `docs/run-json.md`, `docs/aot-notes.md`, `docs/observations.md`.
-2. Run build, test, and format. Record the test count in the commit message.
-
-**Done when:** `git ls-files docs` lists the three files.
-
----
-
-### Step 1 — `run.json` is always written
-
-**Goal:** every run, including crashes and Ctrl+C, leaves a `run.json`. Benchmarks must not lose data.
-
-**Core change:** add `RunOutcome.Error` and `RunOutcome.Cancelled`.
-
-1. In `PipelineRunner.RunAsync`, wrap everything after the recorder is created in `try/catch`:
-   - `OperationCanceledException` when the caller's token is cancelled → outcome `Cancelled`.
-   - Any other exception → outcome `Error`. Log it with `LogError`, then rethrow after writing.
-   - Write `run.json` with `CancellationToken.None` so a cancelled run can still write the file.
-2. Add `error` (string, nullable, redacted, first line of the exception message) to `RunDocument`.
-3. `ExitCodes.For`: `Error` → `1`, `Cancelled` → `1`.
-4. Do not add a retry library. The OpenAI client already retries transient HTTP errors; verify this in the `OpenAI` package docs and write the result in one sentence in `docs/observations.md`. OllamaSharp is local and needs no retry.
-
-**Tests (Host):** an agent that throws → `run.json` exists with outcome `Error` and a redacted `error`; a cancelled token → outcome `Cancelled`; the exception still reaches the caller.
-
-**Done when:** killing a run with Ctrl+C leaves `run.json`.
-
----
-
-### Step 2 — Split the repair loop and fix its bugs
-
-**Goal:** `PipelineRunner` reads like a summary; the loop's state lives in one place; three loop bugs are fixed.
-
-1. Move the developer-and-gates loop out of `PipelineRunner` into `Pipeline/RepairLoop.cs` (internal). Keep loop state in one private record, for example `RepairState(IReadOnlyList<GeneratedFile> Files, IReadOnlyList<GateResult> LastResults, string? PreviousSignature, int Repairs, TokenCount Tokens)`. Each step of the loop is a named method: `AskDeveloperAsync`, `WriteAndCheckAsync`, `RecordIteration`, `DecideNext`. Target: no method over about 30 lines, no file over 300 lines.
-2. **Bug: a bad Developer reply hides the real issues.** When the Developer returns no files on a repair, keep the previous gate results and add the `developer-output` issue to them. The next repair must still see the real gate issues and the same failing files.
-3. **Bug: the repeated-issue stop rarely fires.** `IssueSignature` must use only `gate | ruleId | file` (no line, no message). After step 5 it must use blocking issues only.
-4. **Bug: two retry limits.** Make `RunSettings.MaxRepairIterations` nullable (null when no layer sets it). The effective limit is the setting when set, otherwise `profile.Loop.MaxRepairIterations`. Do the same for a new `--max-tokens` / `IACAGENT_MAX_TOKENS` / `maxTokens` setting that overrides `profile.Loop.MaxTotalTokens`. Pass the effective `LoopPolicy` in `GenerateRequest` instead of the bare number.
-5. Remove the optional constructor parameters of `PipelineRunner` (`IModelRouter? router = null`, `IEnumerable<IRedactionRule>? rules = null`). Make them required and give the tests fakes.
-
-**Tests (Host):** developer fails on a repair → the next context still contains the original gate issues; same issues on different lines → stops as repeated; `--max-retries` overrides the profile; profile value used when unset; `--max-tokens` stops the loop.
-
-**Done when:** `PipelineRunner.cs` and `RepairLoop.cs` are each under 300 lines and all loop tests pass.
-
----
-
-### Step 3 — A fresh workspace per run
-
-**Goal:** a run never sees files from an older run; reruns are reproducible.
-
-1. Each run works in `Path.Combine(Path.GetTempPath(), "iacagent", runId)`. Gates run there. `Artifact.Directory` is the workspace.
-2. At the end of the run (success or failure), copy to `--out`: the generated files, `run.json`, `escalation.md`, `review.md`. Do not copy `.terraform/` or `.terraform.lock.hcl`.
-3. Before copying, delete from `--out` only the generated files listed in the previous `run.json` there (new field `files`: list of relative paths written by that run). Never delete other files.
-4. Delete the workspace after copying, unless `--verbose` is set (then log its path).
-5. In `ProcessRunner`, when the command is `terraform` and `TF_PLUGIN_CACHE_DIR` is not set, set it for the child process to `%LOCALAPPDATA%/iacagent/plugin-cache` (create the folder). This stops provider downloads on every iteration.
-
-**Tests (Host):** a stale `old.tf` in `--out` is not gated; a user file in `--out` that is not in the old `files` list survives; `files` is written to `run.json`.
-
-**Done when:** two consecutive runs into the same `--out` give the same gate results for the same model output.
-
----
-
-### Step 4 — Formatting does not cost a repair
-
-**Goal:** a formatting problem is fixed deterministically, not by the LLM.
-
-1. In `TerraformFmtValidateGate`, replace `fmt -check` with `terraform fmt -recursive` (which rewrites the files). A non-zero exit still means a syntax error and stays a blocking issue.
-2. After the gates run, the host reloads the content of the generated files from the workspace, so repair context, `escalation.md`, and the copied output show the formatted code.
-3. Add a sentence to `docs/observations.md`: formatting is a deterministic normalization; the gate still decides.
-
-**Tests (Gates):** fmt exit 0 → no issue; fmt exit non-zero → one blocking `terraform-fmt` issue. **Tests (Host):** reloaded file content is what the next repair receives.
-
----
-
-### Step 5 — Checkov policy: blocking vs advisory
-
-**Goal:** real security holes block; hardening extras become advice; the Developer stops over-engineering.
-
-**Core change:** `GateIssue` gets a last parameter `bool IsBlocking = true`. All existing gates keep their behavior (their issues are blocking).
-
-1. **Options.** Add `Checkov/CheckovOptions.cs` in `Plugins.Gates`:
-   - `SecurityLevel Level` (enum `Baseline`, `Strict`; default `Baseline`)
-   - `IReadOnlyList<string> BlockingChecks` (default list in code, see 3)
-   - `IReadOnlyList<string> StrictSkipChecks` (default empty)
-   Bind it in `AddGates` from the `Checkov` configuration section. Validate at startup: an unknown level is a config error (exit 20).
-2. **Configuration.** In `Application.BuildHost`, add `iacagent.json` to `builder.Configuration` (optional), then add an in-memory layer with `Checkov:Level` from the composed settings so the precedence stays CLI > env > file. Add `--security baseline|strict`, `IACAGENT_SECURITY`, and `security` in `iacagent.json`. `RunSettingsComposer.Validate` rejects other values.
-3. **Default blocking list.** Run `checkov --list --framework terraform` and pick the AWS checks that are a clear security hole AND fixable by changing an attribute of an existing resource: SSH/RDP/database ports open to `0.0.0.0/0`, IAM `*:*` admin policies, public S3 ACLs and policies, unencrypted EBS/RDS/S3 where it is a flag, publicly accessible RDS. Put the list in `CheckovOptions` with one comment per ID naming the check. **Ask the user** to approve the final list before committing. Do not include: route authorization (`CKV_AWS_309`), port 80 open (`CKV_AWS_260`), Lambda VPC/DLQ/X-Ray/concurrency/code signing, KMS CMK on logs, log retention.
-4. **Policy.** Add `Checkov/CheckovPolicy.cs` (internal): `IsBlocking(GateIssue issue)` using the level and lists. Remove `CheckovOutputParser.FailsGate` and the old `OpenAdminPortRules` set (it wrongly contains `CKV_AWS_23`).
-5. **Suppressions.** `CheckovOutputParser` also reads `results.skipped_checks`. A skipped check that the policy would block becomes a blocking issue with the message "Suppressed with checkov:skip. Remove the suppression and fix the resource."
-6. **Gate.** `CheckovGate` returns all issues with `IsBlocking` set; `Passed` is true when no issue is blocking.
-7. **Agents.** `TerraformReply.UserMessage` sends only blocking issues. `SecurityReviewerAgent` reviews only non-blocking issues (replace the severity filter).
-8. **Host.** Use `IsBlocking` in `FailingFiles`, `IssueSignature`, the reviewer trigger (replace `IsLowSeverity`), and `EscalationReport` (blocking under "Remaining issues", then one line with the advisory count).
-9. **run.json.** `GateSummary` gets `BlockingCount`; `issueCount` stays the total. Add top-level `security` (`baseline` or `strict`). Bump `schemaVersion` to `2`.
-10. Update `docs/observations.md` with the reason for this design (the history is already there).
-
-**Tests (Gates):** baseline + unlisted failed check → passes, issue advisory; baseline + listed check → fails; strict → fails; strict + skip-listed → passes; skipped blocking check → fails with the suppression message; unknown level → config error. Use a saved real Checkov output from the hello Lambda under `Samples/`.
-**Tests (Agents):** the Developer message contains no advisory issue; the reviewer receives only advisory issues.
-**Tests (Host):** advisory-only results → `Succeeded`; signature ignores advisory issues.
-
-**Done when:** the reference prompt with `--security baseline` produces a small design (no VPC, no KMS key, no code signing) and passes; with `--security strict` the advisory findings block.
-
----
-
-### Step 6 — Measure over-engineering
-
-**Goal:** `run.json` shows how big the design is, so profiles can be compared.
-
-1. Add `Recording/TerraformResourceInventory.cs` in Host: reads the final generated `.tf` files and counts top-level `resource "<type>" "<name>"` blocks with a source-generated regex. Ignore lines inside `#`, `//`, and `/* */` comments. Keep it simple; do not write an HCL parser.
-2. Add to `run.json`: `resources: { "count": 5, "types": { "aws_lambda_function": 1, ... } }` for the final attempt, and per iteration `blockingIssues` and `advisoryIssues` totals.
-
-**Tests (Host):** inventory counts resources, ignores commented-out blocks and `data` blocks; `run.json` snapshot with `Verify`.
-
----
-
-### Step 7 — Reproducibility data
-
-**Goal:** every benchmark run can be explained and repeated.
-
-1. **Temperature.** Add `--temperature`, `IACAGENT_TEMPERATURE`, `temperature` (number 0–2, default `0.2`). Pass it through `ModelConnection`; every agent sends `new ChatOptions { Temperature = ... }` instead of `options: null`. Some reasoning models reject temperature: allow the value `none`, which sends no temperature. Record `models.temperature` in `run.json`.
-2. **Versions.** Record `toolVersion` (the CLI's `AssemblyInformationalVersion`; the .NET SDK adds the git commit, which also identifies the embedded prompts) and `tools: { "terraform": "...", "checkov": "..." }`. Read tool versions once per run through `IProcessRunner`, the same way `Doctor` does; move the shared version reading into one internal class used by both.
-3. **Gate timing.** Measure each gate in the host. `GateSummary` gets `DurationMs` (Core change). Record it per gate per iteration.
-4. **Cost.** Check whether OpenRouter's usage cost is available through `ChatResponse.Usage.AdditionalCounts` or `RawRepresentation`. If yes, record `costUsd` per iteration and in total. If not, **ask the user** whether to skip it or use a price table in configuration.
-
-**Tests:** temperature reaches the fake `IChatClient`; `none` sends null; `run.json` snapshot contains the new fields.
-
----
-
-### Step 8 — Better repair context
-
-**Goal:** the Developer can fix cross-file errors without receiving the whole project.
-
-1. **Core change:** add `IReadOnlyList<string>? OtherFiles` to `AgentContext`. On a repair the host fills it with one line per non-failing file: its path and the `type.name` of the resources it declares (from `TerraformResourceInventory` in Host; plugins cannot reference Host, so the host computes it). `TerraformReply.UserMessage` prints it as a short "Other files" section, without file content.
-2. **Core change:** add `string? DesignNotes` to `AgentContext`. Advisor output goes there, not into `RequirementsJson`. The Developer message shows it as a separate "Design notes" section.
-
-**Tests (Agents):** the repair message lists other files and resources but not their content; design notes are a separate section.
-
----
-
-### Step 9 — Small fixes and docs
-
-1. `TerraformValidateOutputParser`: keep the relative path (`modules/x/main.tf`), normalized to `/`, instead of `Path.GetFileName`.
-2. Plugin `README.md` files: 5 to 10 lines each (what it does, key types, how to extend).
-3. `README.md`: update prerequisites, the flag table (`--security`, `--temperature`, `--max-tokens`), and the extension recipes.
-
-**Tests (Gates):** a diagnostic in a subfolder keeps its folder.
-
----
-
-### Step 10 — Close the test gaps
-
-1. One test class per agent: `OrchestratorAgentTests`, `DeveloperAgentTests`, `SecurityReviewerAgentTests`, `SoloDeveloperAgentTests`, `ArchitectAgentTests`, `FinOpsExplainerAgentTests`, in folders that mirror the source (`Trio/`, `Solo/`, `Full/`).
-2. Split `GatesServiceCollectionExtensionsTests` into `Checkov/CheckovGateTests`, `Checkov/CheckovOutputParserTests`, `Validate/TerraformFmtValidateGateTests`, `Validate/TerraformValidateOutputParserTests`, `Infracost/InfracostGateTests`, `Infracost/InfracostOutputParserTests`. Keep one registration test.
-3. Saved samples under `Samples/`: real `terraform validate -json` output (valid and invalid), real Checkov output, real Infracost output. Copy the spike samples as a start.
-4. Fixtures: add `tests/fixtures/valid/` and `tests/fixtures/invalid-syntax/`.
-5. Integration tests (`[Trait("Category","Integration")]`, skipped when the tool is missing): validate gate on `valid/` passes and on `invalid-syntax/` fails; Checkov gate on `insecure/` blocks.
-6. Add `Verify.Xunit` and snapshot `run.json` (with run id, time, and duration scrubbed).
-
-**Done when:** every agent, gate, and parser has its own test class.
-
----
-
-### Step 11 — Spike: intent check (research only, no gate)
-
-**Goal:** find out whether we can check that the code builds **what was asked**, not only that it is valid and safe. Write findings to `docs/intent-check-spike.md`. Do not add production code.
-
-1. Can `terraform plan` run offline for `tests/fixtures/valid/` with fake credentials and the AWS provider settings `skip_credentials_validation`, `skip_requesting_account_id`, `skip_metadata_api_check`? Does it make network calls? Which resource types fail?
-2. Can the plan JSON (`terraform show -json`) be checked with a few simple rules, such as "exactly one `aws_lambda_function` with runtime `python3.*`" and "one `aws_apigatewayv2_api`"? Compare Rego with OPA/conftest against plain C# checks. **Ask the user** before installing OPA or conftest.
-3. Look at the IaC-Eval dataset (Kon et al., 2024): format, license, how many AWS tasks, whether its Rego intent rules could be reused for the benchmark suite.
-4. Note the conflict with hard rule "no real cloud credentials" (fake credentials are not real ones) and recommend a decision for the user.
-
-**Done when:** the doc answers the four questions and recommends yes or no for an intent gate.
-
----
-
-### Step 12 — Benchmark runner
-
-**Goal:** `iacagent bench` answers the research question from section 1.
-
-1. **Suite file** (`benchmarks/*.json`):
-   ```json
-   {
-     "name": "hello-suite",
-     "repeat": 3,
-     "profiles": ["solo", "trio", "full"],
-     "models": [{ "strong": "id", "cheap": "id" }],
-     "temperatures": [0, 0.5, 1.0],
-     "security": ["baseline"],
-     "tasks": [{ "id": "hello-lambda", "prompt": "API Gateway with a Lambda function in Python that returns hello", "budget": 10 }]
-   }
-   ```
-2. **Runner.** Add `Benchmark/BenchmarkRunner.cs` in Host. For every combination of task × profile × model × temperature × security × repeat, call `PipelineRunner` with `AutoApprove = true` and the output directory `bench/<suite>/<timestamp>/<task>/<profile>/<model>/<temperature>/<security>/<repeat>`. Run sequentially (rate limits). A failed or crashed run is recorded and the suite continues.
-3. **Resume.** Skip a combination whose `run.json` already exists, so an interrupted suite can continue with `--resume <folder>`.
-4. **Results.** Write `results.csv` with one row per run: task, profile, strong model, cheap model, temperature, security, repeat, outcome, iterations, input tokens, output tokens, cost, duration, resource count, blocking issues, advisory issues. Write CSV by hand with proper quoting; do not add a CSV package.
-5. **Example.** Add `benchmarks/hello-suite.json` with about five small tasks (hello Lambda, S3 static website, SQS + Lambda consumer, DynamoDB table with a Lambda, a VPC with a public and a private subnet).
-6. **CLI.** `iacagent bench --suite <file> [--resume <folder>] [--endpoint <url>]`. Exit `0` when the suite finished, even if runs failed; `20` for an invalid suite file.
-
-**Tests (Host):** fake profile and gate; the runner makes the expected number of runs, writes one CSV row per run, skips existing runs on resume, and continues after a run throws.
-
-**Done when:** `iacagent bench --suite benchmarks/hello-suite.json` with `repeat: 1` finishes and `results.csv` has one row per combination.
-
----
-
-### Step 13 — Orchestrator clarification dialogue
-
-**Goal:** the user's answers change the requirements. When an answer is a question, a request for advice, or a change of direction, the Orchestrator replies with advice and asks a follow-up, until nothing is open or the round limit is reached.
-
-**Bug being fixed:** `OrchestratorAgent` asks its questions and then uses the requirements from the **same** reply, which already contain the defaults. Answers are only appended to `assumptions`, which the Developer never sees. In a real run, "page number" and "seed 20 products" were ignored and "What is better in our case?" got no reply.
-
-**Scope:** only `Plugins.Agents` (`Trio/OrchestratorAgent.cs`, `Prompts/Orchestrator.md`) and one line in `Cli/ConsoleUserInteraction.cs`. No Host or Core change. `--auto-approve`, non-interactive input, and `bench` must behave exactly as before: one model call, no questions.
-
-1. **Reply format.** Extend the Orchestrator JSON with an optional `advice` string:
- `{"assumptions":[],"questions":[],"advice":"","needsHuman":false,"requirements":{...}}`.
-2. **Prompt (`Orchestrator.md`).** Add an input section `Conversation so far` (each question and the user's answer) and these rules:
- - The user's answers override the defaults. Rewrite `requirements` and `assumptions` to match them.
- - If an answer asks a question or for advice, answer it in `advice` (at most 3 sentences, with one clear recommendation and the reason) and ask one short confirming question, for example "Use one Lambda for all three routes? Press Enter to accept."
- - If an answer changes direction ("use separate Lambdas", "add a POST endpoint"), update the requirements and ask only about what the change leaves open.
- - Never repeat a question that already has an answer.
- - When the input says `Final round: true`, return `questions: []` and choose defaults for anything still open.
-3. **Dialogue loop (`OrchestratorAgent`).** Keep `RunAsync` a short summary; put each step in a named method (`AskModelAsync`, `AskUserAsync`, `BuildFollowUpPrompt`).
- - Round 0: the current call.
- - While the reply has questions, auto-approve is off, and rounds remain: ask each question (show `advice` before the first question of the round), collect the answers, then call the model again with the original prompt plus the full conversation. That reply replaces the previous requirements, assumptions, and questions.
- - Stop asking when the reply has no questions, every answer in a round is empty (the user accepts the defaults), or `AskAsync` returns `null` (cannot prompt).
- - Round limit: a `private const int MaxClarificationRounds = 3` (no new setting). The last follow-up call carries `Final round: true`; questions in that reply are recorded as `Assumed a default for: …` and not asked.
- - Every call goes through `ChatText.CompleteAsync` so the user's answers are redacted. An invalid JSON reply gets the existing one format retry, then the agent fails as today.
- - `Tokens` is the sum of all calls in the dialogue.
- - `needsHuman` is read from the **final** reply, with the current rule (`NeedsHuman` when auto-approve is on or a question stayed unanswered).
-4. **Assumptions.** Take them from the final reply. Add one line per exchange in the form `User was asked "<question>" and answered "<answer>".` so `run.json` documents the dialogue. Drop the old `"<question> <answer>"` lines.
-5. **Empty answer.** In `ConsoleUserInteraction`, use `new TextPrompt<string>(question).AllowEmpty()` so Enter means "accept the default". Return the trimmed text; an empty string is an answer, not `null`.
-6. **Docs.** Update section 7, flow step 2, to describe the dialogue and the round limit. Add one sentence to `docs/observations.md`: the dialogue is bounded and only runs interactively, so benchmark runs are not affected. Update `README.md` if it describes the questions.
-
-**Tests (Agents, `Trio/OrchestratorAgentTests`, fake `IChatClient` and fake `IUserInteraction`):**
-- `RunAsync_AutoApprove_MakesOneCallAndAsksNothing`
-- `RunAsync_UserAnswers_SecondCallContainsQuestionAndAnswer` and the final requirements come from the second reply
-- `RunAsync_AllAnswersEmpty_MakesNoFollowUpCall`
-- `RunAsync_ReplyWithAdvice_ShowsAdviceBeforeFollowUpQuestion`
-- `RunAsync_ModelKeepsAsking_StopsAfterRoundLimit` (at most 1 + 3 calls, last request contains `Final round: true`, leftover questions become assumptions)
-- `RunAsync_CannotPrompt_KeepsDefaultsAndMakesNoFollowUpCall`
-- `RunAsync_Dialogue_SumsTokensOfAllCalls`
-- `RunAsync_AnswerContainsSecret_RequestIsRedacted`
-- `RunAsync_InvalidFollowUpJson_FailsAfterOneFormatRetry`
-
-**Done when:** the sport-store prompt run interactively, with the answers "page number", "public", "What is better in our case?" (followed by Enter on the advice), and "yes, seed about 20 products", produces requirements and `main.tf` with page-number pagination and seeded items. The same prompt with `--auto-approve` still makes exactly one Orchestrator call.
-
----
-
-### After the plan
-
-Report to the user: what each step changed, the final test count, and the open decisions from steps 5, 7, and 11. Do not start new features without asking.
+## 9. Working on a change
+
+- Before a larger change, write a short plan (3 to 7 lines) in the chat.
+- Reread your diff and remove anything not needed.
+- Commit messages start with `fix:`, `feat:`, `refactor:`, `test:`, or `docs:`.
+- When you change `run.json`, update the summary in `README.md` in the same change.
+- When you finish a backlog item, remove it from `BACKLOG.md`. Add new problems there, not in code comments.
+- Use `System.Text.Json` source-generated contexts for our own types (`RunJsonContext`).
+- Do not add a retry library for model calls. The OpenAI client already retries transient HTTP errors.
+- Trivy findings never reach the developer agent. Trivy is kept apart so it can score a result independently.
+- Every task in a benchmark suite with a budget needs Infracost to be logged in.

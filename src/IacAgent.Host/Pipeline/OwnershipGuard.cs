@@ -104,7 +104,7 @@ internal static class OwnershipGuard
     /// <remarks>
     /// <para>
     /// Checked after every write rather than trusted to a prompt rule. An address that existed and
-    /// now does not is a destroy, and decision 6 says that never happens without being asked.
+    /// now does not is a destroy, and that must never happen without being asked.
     /// </para>
     /// <para>
     /// Local state is consulted as well as the snapshot, and it is the stronger of the two: the

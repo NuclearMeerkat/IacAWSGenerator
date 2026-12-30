@@ -19,15 +19,27 @@ public sealed class RunSettingsComposerTests
     }
 
     [Fact]
-    public void Compose_AllLayersMissing_UsesTrioAndOpenRouter()
+    public void Compose_AllLayersMissing_UsesTheDefaults()
     {
         var settings = RunSettingsComposer.Compose(new SettingsOverlay(), new SettingsOverlay(), new SettingsOverlay());
 
-        Assert.Equal("trio", settings.Profile);
+        Assert.Equal("full", settings.Profile);
         Assert.Equal("./out", settings.OutputDirectory);
         Assert.Null(settings.MaxRepairIterations);
         Assert.Null(settings.MaxTotalTokens);
         Assert.Null(settings.Endpoint);
+        Assert.Equal(RunSettings.DefaultModel, settings.ModelStrong);
+        Assert.Equal("0.5", settings.Temperature);
+    }
+
+    [Fact]
+    public void Compose_EndpointWithoutModel_DoesNotAssumeTheOpenRouterModel()
+    {
+        var settings = RunSettingsComposer.Compose(
+            new SettingsOverlay(),
+            new SettingsOverlay(),
+            new SettingsOverlay { Endpoint = "http://localhost:11434" });
+
         Assert.Null(settings.ModelStrong);
     }
 

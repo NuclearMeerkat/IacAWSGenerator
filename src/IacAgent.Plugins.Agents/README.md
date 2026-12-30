@@ -1,6 +1,6 @@
 # Agents
 
-Turns a prompt into Terraform. `solo` is one developer. `trio` adds an orchestrator and a security reviewer. `full` adds an architect and a FinOps explainer before the developer.
+Turns a prompt into Terraform. `solo` is one developer. `trio` adds an orchestrator and a security reviewer. `full` adds an architect before the developer and a FinOps explainer after the gates.
 
 Key types: `OrchestratorAgent`, `DeveloperAgent`, `SecurityReviewerAgent`, `SoloDeveloperAgent`, `ArchitectAgent`, `FinOpsExplainerAgent`. Each prompt is an embedded file under `Prompts/`.
 

@@ -1,1 +1,0 @@
-{"summary":"Build a serverless backend for a mobile photo-sharing app with user authentication, photo storage, metadata management, and like functionality.","region":"us-east-1","usage":"small","resources":["AWS Lambda","API Gateway REST API","Amazon DynamoDB","Amazon S3","Amazon Cognito"]}

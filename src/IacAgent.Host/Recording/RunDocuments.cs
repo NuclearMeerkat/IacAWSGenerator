@@ -8,6 +8,7 @@ internal sealed class RunTokensDocument
 
     public int Output { get; init; }
 
+    /// <summary>Time from the first streamed chunk of each model call to its end, summed. The wait before it is left out.</summary>
     public long DecodeMs { get; init; }
 }
 
@@ -105,7 +106,10 @@ internal sealed class RunModelsDocument
 
     public required string Temperature { get; init; }
 
-    /// <summary>Whether tool calls are known to work on the strong model. <c>confirmed</c> or <c>unconfirmed</c>.</summary>
+    /// <summary>
+    /// What this run observed: <c>off</c> when no tools were offered, <c>used</c> when the model called
+    /// one, <c>unused</c> when it called none. Read from the run, not from the model's name.
+    /// </summary>
     public string? FunctionCalling { get; init; }
 }
 
@@ -143,6 +147,7 @@ internal sealed class RunExistingDocument
     public int NotOurs { get; init; }
 }
 
+/// <summary>The content of run.json, summarised for users in README.md. Raise the schema version when a field changes.</summary>
 internal sealed class RunDocument
 {
     public int SchemaVersion { get; init; }
@@ -169,14 +174,17 @@ internal sealed class RunDocument
 
     public required IReadOnlyList<RunIterationDocument> Iterations { get; init; }
 
+    /// <summary>Paths this run wrote. The next run into the same directory deletes only these.</summary>
     public required IReadOnlyList<string> Files { get; init; }
 
+    /// <summary>Top-level resource and module blocks in the final files. Data blocks and comments are not counted.</summary>
     public required RunResourcesDocument Resources { get; init; }
 
     public required IReadOnlyList<string> Assumptions { get; init; }
 
     public required string Outcome { get; init; }
 
+    /// <summary>The provider's own figure when it sends one, otherwise from the price table. Absent when neither is known.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? CostUsd { get; init; }
 

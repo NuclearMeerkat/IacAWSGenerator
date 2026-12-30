@@ -1,1 +1,0 @@
-{"summary":"Backend for a mobile app where users upload photos, browse photos, and like them, using AWS serverless services.","region":"us-east-1","usage":"small","resources":["S3 bucket for photo storage","DynamoDB table for photo metadata and likes","API Gateway REST API for client interaction","Lambda functions for backend logic"]}

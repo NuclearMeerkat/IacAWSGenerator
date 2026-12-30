@@ -26,27 +26,60 @@ Profiles choose the agents; the gates are the same for all of them.
 | Profile | Agents |
 |---|---|
 | `solo` | developer |
-| `trio` (default) | orchestrator, developer, security reviewer |
-| `full` | orchestrator, architect, developer, security reviewer, FinOps reviewer |
+| `trio` | orchestrator, developer, security reviewer |
+| `full` (default) | orchestrator, architect, developer, security reviewer, FinOps reviewer |
 
 ## Quick start
 
 Prerequisites:
 
 - .NET SDK 10
-- Terraform and Checkov on `PATH`. `generate` and `doctor` need both.
-- Infracost on `PATH` when you pass `--budget`.
-- Trivy on `PATH` only for the benchmark's second security score.
-- `OPENROUTER_API_KEY`, or a local model server passed with `--endpoint` (Ollama or any OpenAI-compatible server).
+- Terraform and Checkov. `generate` and `doctor` need both.
+- Infracost. When you pass `--budget`.
+- Trivy. For now only for the benchmark's second security score.
+- An OpenRouter API key in `OPENROUTER_API_KEY`, or a local model server passed with `--endpoint` (Ollama or any OpenAI-compatible server).
 
 A pip install of Checkov on Windows puts `checkov.cmd` in the Python `Scripts` directory. That directory has to be on `PATH`.
 
+### Install
+
+Build the package once and install it as a global .NET tool:
+
 ```text
-dotnet run --project src/IacAgent.Cli -- doctor
-dotnet run --project src/IacAgent.Cli -- generate "HTTP API with one Python Lambda and a DynamoDB table" --profile full --out ./out
+git clone https://github.com/NuclearMeerkat/IacAWSGenerator.git
+cd IacAWSGenerator
+dotnet pack src/IacAgent.Cli -c Release -o artifacts
+dotnet tool install --global --add-source ./artifacts IacAgent
+```
+
+If `iacagent` is not found afterwards, add the .NET tools folder to `PATH`: `~/.dotnet/tools`, or `%USERPROFILE%\.dotnet\tools` on Windows. To update after pulling changes, uninstall with `dotnet tool uninstall --global IacAgent`, then pack and install again.
+
+### First run
+
+Check the setup, then generate something:
+
+```text
+iacagent doctor
+iacagent generate "HTTP API with one Python Lambda and a DynamoDB table" --out ./out
 ```
 
 The output directory then holds the Terraform, handler code, `review.md` and `run.json`, plus `.iacagent/` with the recorded requirements, decisions and a copy of each run. Deploying is left to you: `terraform init`, `terraform plan`, `terraform apply` with your own credentials.
+
+By default the tool uses the `full` profile with `deepseek/deepseek-v4.1-flash-1017` at temperature `0.5`. In our [benchmark](benchmarks/README.md) that combination passed the checks in 9 of 9 runs, at about half a cent and three minutes each. For a faster run use `--profile solo` or `--profile trio`; choose another model with `--model-strong`.
+
+### What `run.json` records
+
+Every run writes `run.json`, even a failed or cancelled one. Secrets are redacted.
+
+| Field | Contents |
+|---|---|
+| `outcome`, `error` | How the run ended, such as `Succeeded` or `GateFailed`, and the reason when it stopped early |
+| `iterations` | Every attempt: each gate's verdict and time, the blocking issues left, tokens, and tool calls |
+| `tokens`, `costUsd`, `durationMs` | Totals for the run. `costUsd` is left out when the price is unknown |
+| `files`, `resources` | What was generated, with a count per resource type |
+| `prompt`, `assumptions` | The request, and the choices the agents made for you |
+| `existing` | What was already in the directory, and findings left there for you to fix |
+| `profile`, `security`, `models`, `tools`, `toolVersion`, `schemaVersion` | What you need to repeat the run |
 
 ## Commands
 
@@ -55,35 +88,31 @@ The output directory then holds the Terraform, handler code, `review.md` and `ru
 | `generate "<request>"` | Generate or extend a configuration through the gates. |
 | `generate --fix <id>` | Fix one finding from the last `analyse`, such as `F2`, touching only its resource. |
 | `analyse ["<question>"]` | Run the gates in report mode on existing Terraform and explain the findings. Writes no Terraform; findings get ids `F1`, `F2`… and a content hash. |
-| `init` | Read existing Terraform and prepare `.iacagent/`, without calling a model. |
+| `init` | Read existing Terraform and prepare `.iacagent/`, without calling a model. `--reset` discards the recorded choices. |
 | `review --plan <file>` | Explain a plan (`terraform show -json` output) and the Checkov findings in its source (`--source` overrides that directory), using the cheap model. Secrets are redacted first. |
 | `doctor` | Check the tools and model access, printing a fix for each problem; exits `20` when Terraform, Checkov or model access is missing. One short paid call tests function calling (advisory; set `IACAGENT_MODEL_STRONG` to probe another model). |
-| `bench --suite <file>` | Run a benchmark suite and write `results.csv`. See [docs/benchmark.md](docs/benchmark.md). |
-
-`run.json` is described in [docs/run-json.md](docs/run-json.md).
+| `bench --suite <file>` | Run a benchmark suite and write `results.csv`; `--resume <folder>` continues one. See [benchmarks/README.md](benchmarks/README.md). |
 
 ## Configuration
 
-Command flags override environment variables, which override `iacagent.json` in the current directory.
+Command flags override environment variables, which override `iacagent.json` in the directory you run the command from.
 
 | Flag | Environment variable | Meaning |
 |---|---|---|
-| `--profile` | `IACAGENT_PROFILE` | `solo`, `trio`, or `full`. Default `trio`. |
+| `--profile` | `IACAGENT_PROFILE` | `solo`, `trio`, or `full`. Default `full`. |
 | `--out` | `IACAGENT_OUT` | Output directory. Default `./out`. |
-| `--model-strong` | `IACAGENT_MODEL_STRONG` | Model for orchestrator, architect and developer. |
+| `--model-strong` | `IACAGENT_MODEL_STRONG` | Model for orchestrator, architect and developer. Default `deepseek/deepseek-v4.1-flash-1017`; required with `--endpoint`. |
 | `--model-cheap` | `IACAGENT_MODEL_CHEAP` | Model for the reviewers. Falls back to the strong model. |
 | `--endpoint` | `IACAGENT_ENDPOINT` | Local model server. Omit it to use OpenRouter. |
 | `--max-retries` | `IACAGENT_MAX_RETRIES` | Repair limit. Uses the profile value, usually `3`, when omitted. |
 | `--max-tokens` | `IACAGENT_MAX_TOKENS` | Token limit for the run. Uses the profile value when omitted. |
 | `--security` | `IACAGENT_SECURITY` | Checkov policy: `baseline` or `strict`. Default `baseline`. |
-| `--temperature` | `IACAGENT_TEMPERATURE` | From `0` to `2`, or `none`. Default `0.2`. |
+| `--temperature` | `IACAGENT_TEMPERATURE` | From `0` to `2`, or `none`. Default `0.5`. |
 | `--budget` | `IACAGENT_BUDGET` | Maximum estimated monthly cost in USD. Omit it to skip Infracost. |
 | `--auto-approve` | `IACAGENT_AUTO_APPROVE` | Skip interactive questions. Without it the orchestrator may ask up to three rounds of follow-ups; Enter accepts a default. |
-| `--tools` | | Let the developer call `check`, `resource_schema` and `read_project_file` while drafting. The gates still decide. |
-| `--ungated` | | Run the gates for the record only and keep the first result (outcome `Emitted`). For benchmark control arms. |
+| `--tools` | `IACAGENT_TOOLS` | Let the developer call `check`, `resource_schema` and `read_project_file` while drafting. The gates still decide. |
+| `--ungated` | `IACAGENT_UNGATED` | Run the gates for the record only and keep the first result (outcome `Emitted`). For benchmark control arms. |
 | `--verbose` | `IACAGENT_VERBOSE` | Debug logs. |
-
-The API key is read only from `OPENROUTER_API_KEY`, never from the JSON file or a flag.
 
 `pricing` in `iacagent.json` is USD per one million tokens, keyed by the exact model id. It is used when the provider does not report a cost. A model missing from the table leaves `costUsd` out of `run.json`; a negative or missing rate is a configuration error.
 
@@ -110,36 +139,14 @@ The API key is read only from `OPENROUTER_API_KEY`, never from the JSON file or 
 | `13` | Declined: the request is not AWS infrastructure |
 | `20` | Configuration error or a missing prerequisite |
 
-## Results
+## Benchmark results
 
-The main benchmark (`benchmarks/main-suite.json`): three models × four arms × three tasks × three repeats, 108 runs, 4.58 USD in total. Valid results out of nine:
+We compared one agent with teams of agents across three models in 108 runs; the results, statistics and data are in [benchmarks/README.md](benchmarks/README.md).
 
-| Model | solo | trio | full without tools | full |
-|---|---|---|---|---|
-| `openai/gpt-4.1-mini` | 1 | 2 | 6 | 6 |
-| `deepseek/deepseek-v4.1-flash` | 7 | 8 | 9 | 9 |
-| `google/gemini-3.1-pro-preview` | 9 | 9 | 9 | 9 |
+## Contributing
 
-More agents without gates helped little; agents together with the gates and the repair loop made the difference. Tools improved the first attempt but not the final result, at 37–69% more input tokens. Runs, tables and the blind LLM-judge review are in [docs/baselines](docs/baselines/README.md).
+Known problems and ideas are in [BACKLOG.md](BACKLOG.md). The architecture and code rules are in [AGENTS.md](AGENTS.md).
 
-## Extending
+## License
 
-Register the new type from `IacAgent.Cli`. Do not edit Host or Core for these.
-
-| To add | Do this | Do not edit |
-|---|---|---|
-| An agent | Implement `IAgent`, add its prompt file, and register it. | Host, Core |
-| A gate | Implement `IGate` with a unique `Order` and register it. | Host, Core, other gates |
-| A profile | Implement `IProfileDefinition` and register it. Select it with `--profile <name>`. | Host, Core, `ProfileCatalog` |
-| A model provider | Add a plugin whose `AddXxx` method registers an `IModelRouter`. | Host, Core, other plugins |
-| A redaction rule | Implement `IRedactionRule` and register it. | Host, Core |
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `src/` | `Core` (contracts), `Host` (pipeline, repair loop, recording, benchmark), `Plugins.*` (agents, models, gates, process runner), `Cli` |
-| `tests/` | xUnit tests; none call a model or the network |
-| `benchmarks/` | Suite files for `bench` |
-| `docs/` | Benchmark reference, `run.json` schema, observations, kept baselines |
-| `spikes/IacAgent.Spike` | Phase 0 probe, not part of `IacAgent.sln`; it can call OpenRouter and Ollama in one run |
+[MIT](LICENSE)

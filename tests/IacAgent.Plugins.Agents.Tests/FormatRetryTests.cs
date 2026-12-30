@@ -7,7 +7,7 @@ namespace IacAgent.Plugins.Agents.Tests;
 /// "the previous reply was not JSON" gives the model no task at all, and a well-formed reply to that
 /// — placeholder files, invented requirements — would be accepted as the answer. The retry has to
 /// carry the original request. It must not carry the bad reply, which on a long output is the
-/// expensive part (backlog C4).
+/// expensive part.
 /// </summary>
 public sealed class FormatRetryTests
 {

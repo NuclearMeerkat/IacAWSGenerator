@@ -13,8 +13,8 @@ internal static class QualityScore
     /// </summary>
     /// <remarks>
     /// Decode and tool time are deliberately absent. They describe the run that produced the
-    /// configuration rather than the configuration itself, and the research question already counts
-    /// time on the cost side. While time sat in here the whole score reduced to a straight line in
+    /// configuration rather than the configuration itself, and time already counts
+    /// on the cost side. While time sat in here the whole score reduced to a straight line in
     /// it, because the other terms did not vary.
     /// </remarks>
     public static decimal? SQuality(decimal? sFunc, decimal? sArch)

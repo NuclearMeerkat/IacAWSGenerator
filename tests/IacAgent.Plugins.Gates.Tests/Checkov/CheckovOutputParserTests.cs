@@ -20,7 +20,7 @@ public sealed class CheckovOutputParserTests
     }
 
     [Fact]
-    public void Parse_SpikeSample_ReadsTheFailedCheck()
+    public void Parse_SavedSample_ReadsTheFailedCheck()
     {
         var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Samples", "checkov.json"));
 

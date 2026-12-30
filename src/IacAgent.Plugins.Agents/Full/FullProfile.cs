@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IacAgent.Plugins.Agents.Full;
 
-/// <summary>Orchestrator, architect, FinOps notes, developer, and security reviewer.</summary>
+/// <summary>Orchestrator, architect, and developer, then the security and FinOps reviewers. The default profile.</summary>
 internal sealed class FullProfile : IProfileDefinition
 {
     /// <inheritdoc />

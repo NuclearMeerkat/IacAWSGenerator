@@ -9,8 +9,7 @@ namespace IacAgent.Host.Benchmark;
 /// </summary>
 /// <remarks>
 /// The access-block family (AWS-0086, AWS-0087, AWS-0091, AWS-0093) is one missing
-/// <c>aws_s3_bucket_public_access_block</c> reported four times. Those ids come from the 7 December
-/// upload-inbox scan recorded in <c>docs/backlog.md</c>. They collapse to one advisory. The
+/// <c>aws_s3_bucket_public_access_block</c> reported four times. They collapse to one advisory. The
 /// customer-managed-key check AWS-0132 stays advisory too: baseline does not demand a new key.
 /// The blocking list is empty on purpose, so showing Trivy to the reviewer does not put it in the
 /// repair loop.

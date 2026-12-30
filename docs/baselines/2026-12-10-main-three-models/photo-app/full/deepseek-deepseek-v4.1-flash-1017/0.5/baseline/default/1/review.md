@@ -1,9 +1,0 @@
-REVISE: `aws_dynamodb_table.photos` — `point_in_time_recovery.enabled` is on, adding a continuous-backup standing charge the requirements did not ask for; setting it to false removes that charge. In the shown config, IAM roles/policies are free and DynamoDB is the only billable service: on-demand read/write requests, including GSI writes, cost only with use, while table/GSI storage and PITR backup storage are recurring charges even at idle; SSE with the default key adds no separate KMS charge here. The shown Terraform does not define S3, CloudFront, API Gateway, Lambda, or Cognito, so their costs cannot be priced from it; if added as described, at “small” usage the biggest bill movers would likely be S3 photo storage and CloudFront data transfer/requests, with Lambda/API Gateway/DynamoDB request costs secondary. No cost tool was run, so these are estimates, not quoted prices.
-
-**dynamodb.tf — `aws_dynamodb_table.photos`**
-
-- **CKV_AWS_119 (customer-managed KMS CMK):** asks you to replace the default AWS-owned encryption key with a CMK you control. It does not apply here. `server_side_encryption { enabled = true }` is already set, so the table is encrypted at rest with an AWS-managed key — which is the right trade-off for a small app holding photo metadata and like counters. A CMK would add a key policy to maintain, per-request KMS charges, and a cross-account/rotation surface, with no confidentiality gain for this data. Nothing sensitive enough (no secrets, no regulated data) justifies it.
-
-No other findings were raised. The rest of the configuration is consistent with the stated design: private bucket with OAC, per-function IAM scoped to the specific bucket prefix and table ARN, PITR on, and the GSI keyed for recency browsing.
-
-No attribute change is warranted, so no revision is called for.

@@ -1,1 +1,0 @@
-{"summary":"AWS backend for a mobile photo app with photo upload, browsing, and liking features using API Gateway, Lambda, DynamoDB, and S3.","region":"us-east-1","usage":"small","resources":["API Gateway REST API","AWS Lambda functions","DynamoDB tables for photo metadata and likes","S3 bucket for photo storage"]}
