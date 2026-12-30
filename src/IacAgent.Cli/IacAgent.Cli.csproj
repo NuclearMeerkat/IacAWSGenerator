@@ -5,7 +5,18 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>iacagent</AssemblyName>
     <RootNamespace>IacAgent.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>iacagent</ToolCommandName>
+    <PackageId>IacAgent</PackageId>
+    <Description>Generates AWS Terraform from a plain-language request and accepts it only when fixed checks pass.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/NuclearMeerkat/IacAWSGenerator</RepositoryUrl>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # Integration tests need the real tools and are skipped without them, as on Windows here.
+      - uses: hashicorp/setup-terraform@v4
+        if: runner.os == 'Linux'
+        with:
+          terraform_wrapper: false
+      - name: Install Checkov
+        if: runner.os == 'Linux'
+        run: pipx install checkov
+
+      - run: dotnet build IacAgent.sln
+      - run: dotnet test IacAgent.sln --no-build
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: dotnet format IacAgent.sln --verify-no-changes --no-restore
